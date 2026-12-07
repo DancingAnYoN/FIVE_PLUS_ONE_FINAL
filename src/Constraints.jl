@@ -5,7 +5,7 @@
 # the Hamiltonian constraint is enforced through the Misner–Sharp mass.
 module Constraints
 using ..Types: Config, IA, IB, IPHI, IPI
-export mass_rhs, project_hamiltonian!, reconstruct_A!, hamiltonian_residual
+export mass_rhs, project_hamiltonian!, integrate_mass!, reconstruct_A!, hamiltonian_residual
 """
 Momentum constraint reconstruction of radial extrinsic curvature.
 
@@ -54,12 +54,26 @@ The inner value m(J_h) = J_h/2 is the apparent-horizon condition aJB = 1
 """
 function project_hamiltonian!(u::Matrix{Float64}, f::Float64,
                               p::Config, r::Vector{Float64})
+    integrate_mass!(u, f, p, r, 1, length(r), (r[1]+f)/2)   # horizon: m = J_h/2
+    return nothing
+end
+
+"""
+    integrate_mass!(u, f, p, r, i0, i1, m0) -> m at row i1
+
+Integrate the mass equation from grid row `i0`, where the mass is `m0`, out to
+row `i1`, and overwrite `a` on rows i0..i1. One radial RK4 step per interval.
+Row i depends on B, Φ, Π up to row i+1 (cubic midpoint stencil), so a restart
+from a stored mass reproduces a full sweep exactly.
+"""
+function integrate_mass!(u::Matrix{Float64}, f::Float64, p::Config,
+                         r::Vector{Float64}, i0::Int, i1::Int, m0::Float64)
     n=length(r)
-    m=(r[1]+f)/2       # horizon: m = J_h/2
     h=p.dr             # radial step; dJ = dr because J = r + f
-    @inbounds for i in 1:n
+    m=m0
+    @inbounds for i in i0:i1
         J=r[i]+f
-        if i > 1
+        if i > i0
             # One radial RK4 step for m from J0 = J_{i-1} to J = J_i.
             j=i-1
             J0=r[j]+f
@@ -88,7 +102,7 @@ function project_hamiltonian!(u::Matrix{Float64}, f::Float64,
         (isfinite(inva2) && inva2 > 0) || error("Hamiltonian projection failed at J=$J")
         u[i,IA]=inv(sqrt(inva2))
     end
-    return nothing
+    return m
 end
 
 end # module Constraints

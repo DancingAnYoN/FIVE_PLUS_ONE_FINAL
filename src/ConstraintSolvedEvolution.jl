@@ -17,7 +17,7 @@ using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Grid: radial_grid
 using ..FiniteDifferences: deriv4!, ko6!
 using ..Geometry: schwarzschild_fields, fdot_horizon
-using ..Constraints: project_hamiltonian!, reconstruct_A!
+using ..Constraints: project_hamiltonian!, integrate_mass!, reconstruct_A!
 using ..ScalarField: scalar_rhs!
 using ..EinsteinEquations: gravity_rhs!
 using ..InitialData: initial_data
@@ -72,14 +72,18 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
     J_h = r[1] + f
     (isfinite(J_h) && J_h > 0 && u[1,IB] > 0) ||
         error("Invalid horizon: J_h must be positive and B_h must be positive")
+    n = length(r)
     last_a = NaN
     last_pi = NaN
     converged = false
     # The two projections are coupled: the outer Π enters the mass integral
     # (and hence a at r_max), and a at r_max enters the outer scalar condition.
-    # Alternate them until the outer values stop changing.
+    # Alternate them until the outer values stop changing. Only a on the last
+    # two rows depends on the outer Π, so the sweep up to row n-2 is done once
+    # and each iteration redoes the last two intervals from the stored mass.
+    m_tail = integrate_mass!(u, f, p, r, 1, n-2, J_h/2)
     for _ in 1:12
-        project_hamiltonian!(u, f, p, r)
+        integrate_mass!(u, f, p, r, n-2, n, m_tail)
         outer_projection!(u, f, p, r)
         a = u[end,IA]
         pi = u[end,IPI]
@@ -87,7 +91,7 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
            abs(a-last_a) <= 2e-12*max(1.0,abs(a)) &&
            abs(pi-last_pi) <= 2e-12*max(1.0,abs(pi))
             # The next Hamiltonian pass changes only floating point noise.
-            project_hamiltonian!(u, f, p, r)
+            integrate_mass!(u, f, p, r, n-2, n, m_tail)
             converged = true
             break
         end
