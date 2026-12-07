@@ -1,0 +1,14 @@
+# Short end-to-end run of scripts/run.jl for CI (about 1 s of solver time):
+#   julia --project=. scripts/run.jl test/ci_run.toml
+[output]
+name = "ci_run"
+
+[grid]
+dr = 0.5
+rmax = 70.0
+
+[time]
+tmax = 5.0
+
+[observers]
+J = [10.0, 30.0]

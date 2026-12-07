@@ -19,43 +19,34 @@ $$k_1=F(Y_n),\ \ k_2=F(Y_n+\Delta t k_1/2),\ \
 
 $$Y_{n+1}=Y_n+\frac{\Delta t}{6}(k_1+2k_2+2k_3+k_4).$$
 
-Here stage boundary conditions and Hamiltonian projection are explicit
-callbacks; the generic RK4 integrator should remain physics-agnostic.
+Here the stage constraint solve (which includes the outer scalar boundary
+condition) is an explicit callback; the generic RK4 integrator should remain
+physics-agnostic.
 The physical step uses Courant factor `C=Delta t/Delta r` and reduces time
 step if the observed characteristic-speed bound requires it.
 
-The mass-constraint projection integrates `m'` radially from
-`m(r_h)=J_h/2`, then reconstructs `a`. This intentionally modifies
-stage states and requires convergence testing. Vacuum well balancing subtracts
-a precomputed discrete Schwarzschild gravitational RHS to limit drift.
+`a` is never evolved: at every RK4 stage the mass-constraint solve integrates
+`m'` radially from `m(r_h)=J_h/2`, then reconstructs `a`; the RHS of column
+`a` is zero. Only `B`, `Phi`, `Pi`, `varphi` and `f` are evolved. Vacuum well
+balancing subtracts the precomputed discrete Schwarzschild `B` RHS.
 An optional KO6 term damps high-frequency grid modes.
 
-## Numerical modes (from scripts/run_simulation.jl)
+## Run parameters
 
-| Mode | rmax/M0 | Delta r/M0 | tmax/M0 | output Delta t/M0 |
-|---|---:|---:|---:|---:|
-| `--smoke` | 70 | 0.5 | 2 | 0.5 |
-| `--quick` | 160 | 0.5 | 65 | 0.5 |
-| `--standard` | 700 | 0.25 | 350 | 0.5 |
-| `--long` | 1700 | 0.25 | 800 | 0.5 |
-
-Use `--vacuum` for zero scalar amplitude (vacuum baseline).
-`--J J1[,J2,...]` replaces the observer radii and `--tmax T` the final
-coordinate time (units of M0; both run scripts, via `scripts/run_options.jl`);
-such runs are saved to `results/<mode>[_vacuum]_T<T>_J<J>/`, never to the
-preset folder.
-The scripts warn when `tmax > rmax - J_obs` (outer boundary in the observer's
-causal past). `scripts/run_TJ.jl T J [--dr DR] [--no-plot]` runs the
-constraint-solved scheme with `rmax >= T + J + 10`, Courant number 0.125, and
-writes `results/T<T>_J<J>[_dr<DR>]_run/`.
+Every run is described by a TOML parameter file (`params/example.toml`
+documents every key; format in `SETTINGS.md`). There are no size presets.
+`rmax = "auto"` places the outer boundary at `rmax >= tmax + max(J) + 10`
+(no boundary signal reaches an observer before `tmax`); `scripts/run.jl`
+warns when `tmax > rmax - J_obs`. Results go to `results/<name>/` with a copy
+of the parameter file as `parameters.toml`. Lengths and times in the file are
+in units of M0.
 
 ## Commands (shell, project root)
 
 ```powershell
 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
-julia --project=. scripts/run_simulation.jl --smoke --vacuum
-julia --project=. scripts/run_simulation.jl --standard
-julia --project=. scripts/check_qnm_vs_theory.jl results/standard
+julia --project=. scripts/run.jl params/example.toml
+julia --project=. scripts/check_qnm_vs_theory.jl results/example
 ```
 
 One-time visualization setup from Julia REPL in project root:
@@ -70,14 +61,14 @@ Pkg.instantiate()
 Graphics and movie (shell):
 
 ```powershell
-julia --project=viz scripts/render_dashboard.jl results/standard
-julia --project=viz scripts/render_movie.jl results/standard
-julia --project=viz scripts/render_observer_history.jl results/standard
-julia --project=viz scripts/render_qnm_visualization.jl results/standard
-julia --project=viz scripts/render_tail.jl results/standard
+julia --project=viz scripts/render_dashboard.jl results/example
+julia --project=viz scripts/render_movie.jl results/example
+julia --project=viz scripts/render_observer_history.jl results/example
+julia --project=viz scripts/render_qnm_visualization.jl results/example
+julia --project=viz scripts/render_tail.jl results/example
 ```
 
-`render_tail.jl` (also run by `--plot` in both run scripts) writes
+`render_tail.jl` (also run by `scripts/run.jl --plot`) writes
 `tail_loglog.png`: log–log |φ| vs T = t − f with a T⁻³ guide, and p(T) from
 `local_loglog_slope` (direct local fit, only where φ keeps one sign). Do not
 use the peak-envelope `local_power_index` for monotone tails without
@@ -95,7 +86,7 @@ and with no tail term; `render_ringdown.jl` draws `ringdown_J<J>.png`. Without
 a tail term the J = 30 fundamental is off by 30–120 %; with it, within ≈ 3 %.
 Window shifts between observers use `MMIEF.mmief_outgoing_delay` (4M).
 
-`results/standard/` must exist **before** analysis/visualization;
+`results/example/` must exist **before** analysis/visualization;
 GitHub source archives omit generated simulation data.
 
 REPL commands (if needed):
@@ -104,12 +95,12 @@ REPL commands (if needed):
 using Pkg
 Pkg.activate(".")
 using MMIEF
-include("run_simulation.jl")
-main(["--standard"])
+include("scripts/run.jl")
+run_file("params/example.toml")
 
 Pkg.activate("viz")
 include("scripts/render_movie.jl")
-movie_main(["results/standard"])
+movie_main(["results/example"])
 ```
 
 Use a fresh REPL if old global function definitions conflict.
@@ -130,7 +121,7 @@ never sample at a stationary `r=J_obs`. Report both `M0` and final `Mf`.
 
 - Julia parses `2f2` as a possible Float32 literal, not `2*f2`.
 - An imported package `using MMIEF` does not define script-local `main`.
-  `include("run_simulation.jl")` is needed before `main(...)`.
+  `include("scripts/run.jl")` is needed before `run_file(...)`.
 - The QNM script defines `qnm_check` only after `include`ing it.
 - The dashboard script entry is `render_main`, not `dashboard_main`.
 - `get_num_col(::Dict{String,...},...)` does not accept

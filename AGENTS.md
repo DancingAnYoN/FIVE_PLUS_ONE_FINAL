@@ -7,15 +7,16 @@ use the two more general skills for reusable derivations or algorithms.
 
 ## Scope and scientific status
 
-- The repository implements a **partially constrained**, spherically symmetric,
+- The repository implements a **constraint-solved**, spherically symmetric,
   massless Einstein–Klein–Gordon (EKG) evolution in modified ingoing
-  Eddington–Finkelstein (MMIEF) coordinates, inspired by Marsa–Choptuik (1996).
+  Eddington–Finkelstein (MMIEF) coordinates, inspired by Marsa–Choptuik (1996):
+  `B, Phi, Pi, varphi, f` are evolved; `a`, `A`, `fdot` are solved at every RK4 stage.
 - This is a **research prototype**, not a convergence-validated QNM/Price-tail solver.
 - Never represent a visual match, a grid-search fit, or a passing unit test as
   physical convergence or independent verification. Distinguish *derived*,
   *implemented*, *tested*, and *not yet validated* claims.
-- Read `PROJECT_CONTEXT.md` for the current project-specific snapshot and
-  `EQUATIONS.md`, `VALIDATION.md`, `ARCHITECTURE.md` for code-aligned documentation.
+- Read `README.md` (workflow, source layout), `EQUATIONS.md`, `SETTINGS.md`
+  and `VALIDATION.md` for code-aligned documentation.
 
 ## Mandatory mathematical conventions
 
@@ -32,17 +33,19 @@ use the two more general skills for reusable derivations or algorithms.
 
 ## Code architecture and commands
 
-- Source: Julia package `src/MMIEF.jl`; CLI entry: `scripts/run_simulation.jl`.
+- Source: Julia package `src/MMIEF.jl`; CLI entry: `scripts/run.jl PARAMETERS.toml`.
+- Every run is described by a TOML parameter file; `params/example.toml`
+  documents every key (format in `SETTINGS.md`). There are no size presets.
 - MATLAB/NumPy-style reasoning is not a substitute for verifying Julia semantics.
-- Core environment: `julia --project=. scripts/run_simulation.jl --smoke --vacuum`.
-- Standard run: `julia --project=. scripts/run_simulation.jl --standard`.
+- Example run: `julia --project=. scripts/run.jl params/example.toml`
+  (results in `results/example/`).
 - Core tests: `julia --project=. -e 'using Pkg; Pkg.test()'`.
 - GLMakie is in **separate** `viz/` environment. First-time setup, from root:
   `julia --project=viz -e 'using Pkg; Pkg.develop(path=abspath(".")); Pkg.instantiate()'`.
-- Movie: `julia --project=viz scripts/render_movie.jl results/standard`.
-- Observer history: `julia --project=viz scripts/render_observer_history.jl results/standard`.
-- QNM comparison: `julia --project=. scripts/check_qnm_vs_theory.jl results/standard`.
-- QNM plots: `julia --project=viz scripts/render_qnm_visualization.jl results/standard`.
+- Movie: `julia --project=viz scripts/render_movie.jl results/example`.
+- Observer history: `julia --project=viz scripts/render_observer_history.jl results/example`.
+- QNM comparison: `julia --project=. scripts/check_qnm_vs_theory.jl results/example`.
+- QNM plots: `julia --project=viz scripts/render_qnm_visualization.jl results/example`.
 - A new clone does not contain run data; generate it first. Generated outputs live
   under `results/` and should not be committed by default.
 
@@ -56,7 +59,9 @@ use the two more general skills for reusable derivations or algorithms.
 4. Do not import GLMakie in `src/`; retain a separate visualization environment.
 5. Add/adjust focused tests. For physics-affecting changes, run vacuum,
    constraints, convergence and outer-boundary checks as appropriate.
-6. Do not edit `legacy/MMIEFCore.jl` casually; it is a regression oracle.
+6. Do not regenerate `test/regression/reference/` casually; it is the
+   regression oracle. Regenerate it only for a deliberate change of the
+   numerics, and say so in the commit.
 7. Avoid Julia `2f2` and `2f3` in RK4 sums (Julia may parse them as Float32
    literals); use `2*f2`, `2*f3`.
 8. Avoid including freshly defined visualization modules inside a function and

@@ -1,217 +1,151 @@
-# MMIEF — modular Julia Einstein–Klein–Gordon solver
+# MMIEF — Julia Einstein–Klein–Gordon solver
 
-This is a refactor of the existing MMIEF partially constrained research
-prototype, **not** a new verified high-order solver. Geometry and physics
-follow Marsa–Choptuik; the time integrator is Method of Lines + RK4 with
-Hamiltonian projection at intermediate stages and Schwarzschild discrete
-residual subtraction. Ingoing null slicing: `alpha=a*(1-beta)`; shifted
-areal radius: `J=r+f(t)`.
+Spherically symmetric, massless Einstein–Klein–Gordon evolution of a scalar
+pulse falling onto a Schwarzschild black hole, in minimally modified ingoing
+Eddington–Finkelstein (MMIEF) coordinates after Marsa & Choptuik,
+[Phys. Rev. D 54, 4929 (1996)](https://arxiv.org/abs/gr-qc/9607034).
+Method of lines with fourth-order finite differences and RK4: `B`, `Φ`, `Π`,
+`φ` and the horizon shift `f` are evolved, while `a` (Hamiltonian constraint),
+`A` (momentum constraint) and `ḟ` (horizon locking) are solved at every RK4
+stage. Equations: [EQUATIONS.md](EQUATIONS.md). This is a research prototype,
+not a convergence-validated solver: see [VALIDATION.md](VALIDATION.md).
 
-## 0. Quickest route: one run for a chosen (T, J)
+## 1. Run a simulation
 
-```powershell
-julia --project=. scripts/run_TJ.jl 600 30          # T = 600 M0, J = 30 M0
-julia --project=. scripts/run_TJ.jl 600 10,30,50    # several observers
-julia --project=. scripts/run_TJ.jl 600 30 --dr 0.5 --no-plot
-```
-
-REPL: `include("scripts/run_TJ.jl"); run_TJ(600, 30)`.
-
-Fit the tail `phi = A t^-gamma exp(B/t + C/t^2)` of a finished run (linear
-least squares in `ln|phi|`; also prints simpler models and the dependence on
-the window start, and writes `tail_fit.csv`, `tail_fit_J<J>.csv`):
+Every run is described by one TOML text file: the black hole, the initial
+scalar pulse, the grid, the run length, the observers and the numerics.
+[`params/example.toml`](params/example.toml) lists every key with its
+default; copy it, edit it, and run it:
 
 ```powershell
-julia --project=. scripts/fit_tail.jl results/T1000_J30_run --tmin 250
-julia --project=viz scripts/render_tail.jl results/T1000_J30_run   # fit shown in red
+julia --project=. -e "using Pkg; Pkg.instantiate()"     # once
+julia --project=. scripts/run.jl params/example.toml
+julia --project=. scripts/run.jl my_run.toml --plot     # also render tail_loglog.png
 ```
 
-When `tail_fit.csv` exists, `tail_loglog.png` overlays the fitted curve and its
-local exponent `gamma + B/t + 2C/t^2` as red dashed lines.
+REPL: `include("scripts/run.jl"); run_file("params/example.toml")`.
+In Julia code: `p, name, plot = read_parameters("my_run.toml"); data = run_evolution(p)`.
 
-Fit the fundamental l = 0 ringdown together with that tail, extrapolated back
-and scaled by a fitted `kappa`:
-`phi = exp(-Gamma tau)(a cos omega tau + b sin omega tau) + kappa tail(t)`.
-The script scans windows (default `[90, 160]` at J = 30, shifted to other
-observers by the MMIEF delay), compares with fits that subtract or ignore the
-tail, writes `ringdown_fit.csv` and `ringdown_fit_J<J>.csv`, and draws
-`ringdown_J<J>.png` (needs `viz/`):
+A minimal file only lists what differs from the defaults, for example a run
+to `t = 1000 M0` with observers at `J = 10, 30, 50 M0`:
+
+```toml
+[output]
+name = "T1000_J10-30-50"
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [10.0, 30.0, 50.0]
+```
+
+With `rmax = "auto"` (the default) the outer boundary is placed at
+`r_max >= t_max + max(J, r) + 10`, so no outer-boundary signal can reach an
+observer during the run. The key reference is [SETTINGS.md](SETTINGS.md).
+
+Results go to `results/<name>/` (default name: the file name without
+`.toml`); rerunning the same name overwrites the run files there.
+
+## 2. Output files
+
+| File | Content |
+|---|---|
+| `parameters.toml` | copy of the parameter file |
+| `config.toml` | every resolved parameter (after `"auto"` and units of M0) |
+| `metadata.toml` | schema version, coordinate and unit conventions |
+| `phi_J<J>.csv` | `(t, phi)` at one fixed areal radius J, every `output_dt` |
+| `phi_r<r>.csv` | `(t, phi)` at one fixed grid coordinate r, every `output_dt` |
+| `observers.csv` | `(t, T_asymptotic, J_obs, phi)` for all fixed-J observers |
+| `diagnostics.csv` | `f`, horizon mass, outer mass, constraint norms |
+| `snapshots.csv` | `(t, f, r, J, Jphi)` radial profiles for movies |
+| `final_state.csv` | the five state columns `a, B, Phi, Pi, phi` at `t_max` |
+
+`MMIEF.load_run("results/example")` reads a run back from any Julia process.
+Observer time is `T = t - f`. There is no restart format: `final_state.csv`
+alone cannot resume a run.
+
+## 3. Fit the tail and the ringdown
+
+Fit `phi = A t^-gamma exp(B/t + C/t^2)` to the late part of a finished run
+(writes `tail_fit.csv`, `tail_fit_J<J>.csv`):
 
 ```powershell
-julia --project=. scripts/fit_ringdown.jl results/T1000_J30_run [--t1 90] [--t2 160] [--no-plot]
-julia --project=viz scripts/render_ringdown.jl results/T1000_J30_run   # redraw only
+julia --project=. scripts/fit_tail.jl results/example --tmin 250
 ```
 
-This runs the constraint-solved scheme (`a` and `A` from the constraints at
-every RK4 stage, `B` evolved; see `CONSTRAINED_FORMULATION.md`) up to
-coordinate time `t = T`. The outer boundary is placed automatically at
-`rmax >= T + J + 10`, so no boundary signal can reach the observer. Results
-go to `results/T600_J30_run/` (`results/T600_J10-30-50_run/`,
-`results/T600_J30_dr0.5_run/` for the other examples), including
-`phi_J30.csv` with `(t, varphi(t,J))` sampled every `0.5 M0` and the tail
-plot `tail_loglog.png` (needs the `viz/` environment, section 2). Rerunning
-the same parameters overwrites the run files in that folder; other files you
-put there are kept.
-
-## 1. Install and run the numerical solver (no GLMakie needed)
-
-Open the folder `MMIEF_Modular` in VS Code, start a Julia REPL, and type:
-
-```julia
-using Pkg
-Pkg.activate(".")
-Pkg.instantiate()
-using MMIEF
-include("run_simulation.jl")
-main(["--smoke", "--vacuum"])
-main(["--quick"])
-```
-
-Or from PowerShell inside the project root:
+Fit the fundamental `l = 0` ringdown together with that tail (default window
+`[90, 160]` at `J = 30`, shifted to other observers by the MMIEF delay;
+writes `ringdown_fit.csv`, `ringdown_fit_J<J>.csv`, `ringdown_J<J>.png`):
 
 ```powershell
-julia --project=. scripts/run_simulation.jl --smoke --vacuum
-julia --project=. scripts/run_simulation.jl --quick
+julia --project=. scripts/fit_ringdown.jl results/example [--t1 90] [--t2 160] [--no-plot]
 ```
 
-Available simulation sizes are `--smoke`, `--quick`, `--standard`, `--long`;
-add `--vacuum` for Schwarzschild vacuum. Results go into
-`results/smoke_vacuum/`, `results/quick/`, etc.
+Other analysis scripts: `analyze_waveforms.jl`, `check_qnm_vs_theory.jl`,
+`interpret_qnm_results.jl` (all take a run directory).
 
-On top of a size you can choose the observers and the run length (units of
-`M0`; both options also work with `scripts/run_constrained.jl`):
+## 4. Plots (separate GLMakie environment)
+
+GLMakie lives in `viz/` so the solver never loads it. Set it up once:
 
 ```powershell
-julia --project=. scripts/run_simulation.jl --standard --J 30 --tmax 600
-julia --project=. scripts/run_simulation.jl --long --J 10,30,50,100 --tmax=1200
+julia --project=viz -e "using Pkg; Pkg.develop(path=abspath(\".\")); Pkg.instantiate()"
 ```
 
-- `--J J1[,J2,...]`: fixed areal radii `J_obs` at which `varphi` is sampled
-  (default `10,30,50`); each must satisfy `2M0 < J_obs < rmax` of the preset.
-- `--tmax T`: final **coordinate** time `t_max` (default: the preset value).
-- With either option the results go to a folder named after the run, e.g.
-  `results/standard_T600_J30/` or `results/constrained_long_T1200_J10-30-50-100/`,
-  so the preset folder `results/standard/` is never overwritten.
-  Observer time `T=t-f` differs from `t` by `f=2(M_h-M0)`, which is tiny for
-  the default weak pulse.
-
-Each observer gets a two-column file `phi_J<J>.csv` (header `t,phi`) holding
-`(t, varphi(t,J_obs))` at every output sample (cadence `output_dt=0.5`). The
-script warns when `t_max > rmax - J_obs`: after that time the outer boundary
-can influence the observer, so use a larger preset for late-time tails.
-In the REPL: `main(["--standard", "--J", "30", "--tmax", "600"])`.
-
-Add `--plot` to also write `tail_loglog.png` into the run directory: log–log
-`|varphi|` against `T=t-f` with a `T^-3` guide, and the local power index
-`p(T)=-d ln|varphi|/d ln T`. It runs `scripts/render_tail.jl` in a separate
-process with the `viz/` environment (set up once, section 2); if that fails,
-the run data are still saved. For an existing run directory:
+Then, on any saved run:
 
 ```powershell
-julia --project=viz scripts/render_tail.jl results/standard
+julia --project=viz scripts/render_tail.jl results/example        # tail_loglog.png
+julia --project=viz scripts/render_ringdown.jl results/example    # ringdown_J<J>.png
+julia --project=viz scripts/render_dashboard.jl results/example   # dashboard.png (--movie: mp4)
+julia --project=viz scripts/render_movie.jl results/example       # scalar_pulse_absorption.mp4
+julia --project=viz scripts/render_constrained.jl results/example # constrained_history.png
+julia --project=viz scripts/render_observer_history.jl results/example
+julia --project=viz scripts/render_qnm_visualization.jl results/example
 ```
 
-**Do not** use `--no-movie` or `--no-gl` with the numerical runner: visualization
-is now a separate process. This is intentional.
+These read the saved files; they never rerun the simulation.
 
-## 2. Install the separate GLMakie visualization environment
-
-From the root folder in the Julia REPL:
-
-```julia
-using Pkg
-Pkg.activate("viz")
-Pkg.develop(path=abspath("."))
-Pkg.instantiate()
-```
-
-If you use a fresh Julia REPL, the terminal equivalents are:
+## 5. Tests
 
 ```powershell
-julia --project=viz scripts/render_dashboard.jl results/quick
-julia --project=viz scripts/render_movie.jl results/quick
+julia --project=. -e "using Pkg; Pkg.test()"     # about 20 s
+julia --project=viz test/visual_smoke.jl         # optional, needs OpenGL
 ```
 
-These load **saved numerical results**; they do not rerun the PDE simulation.
-Outputs include `dashboard.png` and `scalar_pulse_absorption.mp4`.
-Add `--movie` to `render_dashboard.jl` to render the six-panel dashboard MP4.
+`test/unit`, `test/integration` and `test/regression` hold the tests.
+`test/regression/test_reference_output.jl` compares a short run, in which the
+pulse reaches the horizon, all observers and the outer boundary, with stored
+output in `test/regression/reference/`. Regenerate that output with
+`test/regression/make_reference.jl` only after a deliberate change of the
+numerics, and say so in the commit. CI runs the tests on Julia 1.12 (Linux and
+Windows) plus `scripts/run.jl test/ci_run.toml`.
 
-When manually switching between the core and viz environments, activate the
-right one with `Pkg.activate(".")` or `Pkg.activate("viz")`.
+## 6. Source layout
 
-## 3. Tests
+Each file in `src/` is one module, included once by `src/MMIEF.jl`, in this order:
 
-```julia
-using Pkg
-Pkg.activate(".")
-Pkg.test()
-```
+| File | Role |
+|---|---|
+| `Types.jl` | `Config` (all run parameters and defaults), state column indices |
+| `Grid.jl` | fixed radial grid `r_i = 2M0 + (i-1) dr`, parameter checks |
+| `FiniteDifferences.jl` | fourth-order `d/dr`, sixth-derivative Kreiss–Oliger filter |
+| `Geometry.jl` | gauge (`α`, `β`), Schwarzschild data, horizon locking `ḟ` |
+| `ScalarField.jl` | initial pulse profile, Klein–Gordon right-hand side |
+| `EinsteinEquations.jl` | evolution equation for `B` |
+| `Constraints.jl` | `a` from the Misner–Sharp mass, `A` from the momentum constraint |
+| `InitialData.jl` | constraint-satisfying initial slice (one coupled radial RK4 sweep) |
+| `BoundaryConditions.jl` | approximate outgoing conditions at `r_max` |
+| `Integrators.jl` | generic RK4 with a projection hook, CFL time step |
+| `Observers.jl` | `φ` at fixed areal radius `J_obs` (moving grid point `J_obs - f`) |
+| `Diagnostics.jl` | masses and constraint residuals |
+| `DataOutput.jl` | `RunData`, versioned CSV/TOML output, `load_run` |
+| `Parameters.jl` | reading the TOML parameter file |
+| `Evolution.jl` | right-hand side, constraint solve per stage, `run_evolution` |
+| `Analysis.jl` | exploratory QNM and tail fits |
 
-Tests are grouped as `test/unit`, `test/integration`, and `test/regression`.
-Core tests do not load GLMakie. For a separate OpenGL-dependent smoke test:
-
-```powershell
-julia --project=viz test/visual_smoke.jl
-```
-
-## 4. Data format
-
-Every run directory contains:
-
-- `config.toml`: parameters used in the run.
-- `metadata.toml`: schema v1, coordinate and unit conventions.
-- `diagnostics.csv`: horizon mass, outer mass and constraint norms.
-- `observers.csv`: long-format `(t,T_asymptotic,J_obs,phi)` time series.
-- `phi_J<J>.csv`: one per observer, `(t,phi)` at that `J_obs` (same samples
-  as `observers.csv`; not read by `load_run`).
-- `snapshots.csv`: long-format `(t,f,r,J,Jphi)` movie input data.
-- `final_state.csv`: complete five-column evolved state at final time.
-
-You can read it from any Julia process with `MMIEF.load_run("results/quick")`.
-All CSV values are plain text and intended to be portable. Large `--long`
-runs may create sizeable snapshot files; adjust `snapshot_dt` and
-`profile_stride` if disk use becomes too high. **There is not yet a restart
-checkpoint format**: final_state.csv alone cannot resume integration.
-
-## 5. Source layout
-
-- `src/Types.jl`, `Grid.jl`: configuration, field indexes, grid.
-- `src/FiniteDifferences.jl`, `Integrators.jl`, `MethodOfLines.jl`: independent MoL methods.
-- `src/Geometry.jl`, `ScalarField.jl`, `EinsteinEquations.jl`:
-  continuum formulas in semi-discrete RHS form.
-- `src/Constraints.jl`, `InitialData.jl`, `BoundaryConditions.jl`:
-  constraint solve/projection, Gaussian, excision & outgoing boundaries.
-- `src/Evolution.jl`: coupled RHS and run driver.
-- `src/Diagnostics.jl`, `Observers.jl`, `DataOutput.jl`:
-  monitoring, fixed-areal-radius sampling, versioned CSV/TOML.
-- `src/Analysis.jl`: exploratory QNM and tail estimators.
-- `viz/Dashboard.jl`, `PulseMovie.jl`: GLMakie (optional environment).
-- `scripts/`: standalone runner, renderer and analysis commands.
-- `legacy/MMIEFCore.jl`: frozen monolithic solver used for equivalence tests.
-
-## Validation status
-
-Static source refactoring and independent Python checks were possible in the
-creation environment; Julia and GLMakie were not installed there. The included
-Julia tests **have not been executed here**. Run `Pkg.test()` and the optional
-GLMakie smoke test locally before treating simulation output as reliable.
-The original research prototype is also not convergence-validated for late
-time Price tails or quasinormal modes. See `VALIDATION.md`.
-
-## Constraint-solved MMIEF alternative (new)
-
-A new branch of the numerical method enforces the Hamiltonian radial mass
-constraint and the momentum constraint at **every RK4 stage**, reconstructing
-`a` and `A` rather than time-evolving `a`. The remaining Einstein variable
-`B` continues to evolve. See [CONSTRAINED_FORMULATION.md](CONSTRAINED_FORMULATION.md)
-for the precise distinction between this formulation and a strictly fully
-constrained formulation, equations, tests, and known limitations.
-
-```powershell
-julia --project=. scripts/run_constrained.jl --smoke --vacuum
-julia --project=. scripts/run_constrained.jl --quick
-julia --project=. scripts/run_constrained.jl --standard
-julia --project=viz scripts/render_constrained.jl results/constrained_standard --movie
-```
-
-This addition leaves the original `run_simulation.jl` implementation intact.
+Rules for changes: never `using GLMakie` in `src/`; include modules once at
+load time (no `include` inside a running function); write `2*f2`, never
+`2f2`, which Julia reads as the Float32 literal 200; add or adjust a test with
+every change and run `Pkg.test()`.

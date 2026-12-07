@@ -7,9 +7,9 @@ module DataOutput
 using Printf, TOML
 using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Diagnostics: diagnostics
-using ..Observers: sample_fixed_J
+using ..Observers: sample_fixed_J, sample_fixed_r
 export RunData, store_sample!, store_frame!, save_csv, save_run, load_run,
-       save_waveforms, waveform_filename
+       save_waveforms, waveform_filename, waveform_filename_r
 
 # Bump when the file layout changes; load_run rejects other versions.
 const SCHEMA_VERSION = 1
@@ -19,6 +19,7 @@ mutable struct RunData
     # Time series, one entry per sample (every output_dt):
     times::Vector{Float64}               # coordinate time t
     signals::Vector{Vector{Float64}}     # φ at each fixed J_obs (one vector per observer)
+    signals_r::Vector{Vector{Float64}}   # φ at each fixed grid coordinate r_obs
     shifts::Vector{Float64}              # f(t); observer time is T = t - f
     masses_h::Vector{Float64}            # horizon mass J_h/2
     masses_out::Vector{Float64}          # Misner–Sharp mass at r_max
@@ -35,7 +36,8 @@ end
 
 """Empty `RunData` for configuration `p`, grid `r` and initial state `u`."""
 function RunData(p::Config,r::Vector{Float64},u::Matrix{Float64})
-    return RunData(p,r,Float64[],[Float64[] for _ in p.observers],Float64[],
+    return RunData(p,r,Float64[],[Float64[] for _ in p.observers],
+                   [Float64[] for _ in p.observers_r],Float64[],
                    Float64[],Float64[],Float64[],Float64[],Float64[],
                    Float64[],Float64[],Float64[],Vector{Float32}[],u)
 end
@@ -51,6 +53,7 @@ function store_sample!(data::RunData,t::Float64,u::Matrix{Float64},f::Float64,
     # cannot leave its arrays with inconsistent lengths.
     wave = [sample_fixed_J(u,data.r,f,J,data.settings;time=t)
             for J in data.settings.observers]
+    wave_r = [sample_fixed_r(u,data.r,x,data.settings) for x in data.settings.observers_r]
     d=diagnostics(u,f,data.r,data.settings)
     push!(data.times,t)
     push!(data.shifts,f)
@@ -62,6 +65,9 @@ function store_sample!(data::RunData,t::Float64,u::Matrix{Float64},f::Float64,
     push!(data.horizon_preprojection,preprojection_error)
     for k in eachindex(data.settings.observers)
         push!(data.signals[k],wave[k])
+    end
+    for k in eachindex(data.settings.observers_r)
+        push!(data.signals_r[k],wave_r[k])
     end
 end
 
@@ -106,21 +112,26 @@ Name of the two-column waveform file for observer radius `J_obs`, written with
 `%g`: `phi_J30.csv` for J_obs = 30, `phi_J12.5.csv` for J_obs = 12.5.
 """
 waveform_filename(J_obs::Real) = @sprintf("phi_J%g.csv", J_obs)
+"""Waveform file name for a fixed grid coordinate: `phi_r30.csv` for r_obs = 30."""
+waveform_filename_r(r_obs::Real) = @sprintf("phi_r%g.csv", r_obs)
 
 """
     save_waveforms(data, directory) -> Vector{String}
 
 Write one file per fixed-areal-radius observer, named by `waveform_filename`,
+and one per fixed-coordinate-radius observer, named by `waveform_filename_r`,
 with header `t,phi` and one row per stored sample: coordinate time t and
-φ(t, J_obs). J_obs is the absolute areal radius from `Config.observers`
+φ(t, J_obs) or φ(t, r_obs). J_obs is the absolute areal radius from `Config.observers`
 (in units of M0 when M0 = 1). The same samples are in observers.csv, which also
 has the observer time T = t - f. Returns the paths written.
 """
 function save_waveforms(data::RunData, directory::AbstractString)
-    names = [waveform_filename(J) for J in data.settings.observers]
+    names = [waveform_filename.(data.settings.observers);
+             waveform_filename_r.(data.settings.observers_r)]
+    series = [data.signals; data.signals_r]
     # %g keeps 6 significant digits, so nearly equal radii could share a name.
     allunique(names) ||
-        error("Observer radii $(data.settings.observers) give clashing waveform file names $names")
+        error("Observer radii give clashing waveform file names $names")
     mkpath(directory)
     paths = String[]
     for (j, name) in enumerate(names)
@@ -128,7 +139,7 @@ function save_waveforms(data::RunData, directory::AbstractString)
         open(path, "w") do io
             println(io, "t,phi")
             for i in eachindex(data.times)
-                @printf(io, "%.17g,%.17g\n", data.times[i], data.signals[j][i])
+                @printf(io, "%.17g,%.17g\n", data.times[i], series[j][i])
             end
         end
         push!(paths, path)
@@ -139,8 +150,8 @@ end
 """Write portable, versioned CSV+TOML run data. Snapshot rows contain
 (t,f,r,J,Jphi); fields are in geometrized units with M0 from config.toml.
 Also writes the per-observer (t, phi) files of `save_waveforms`, replacing any
-phi_J<J>.csv files of other observers in `directory`; `load_run` does not need
-them. No GLMakie dependency and no global mutable output path.
+phi_J<J>.csv / phi_r<r>.csv files of other observers in `directory`;
+`load_run` reads the phi_r<r>.csv files but not phi_J<J>.csv (also in observers.csv). No GLMakie dependency and no global mutable output path.
 """
 function save_run(data::RunData, directory::AbstractString)
     mkpath(directory)
@@ -155,9 +166,8 @@ function save_run(data::RunData, directory::AbstractString)
             "units"=>"G=c=1; M0 in config.toml",
             "time_coordinate"=>"t; T_asymptotic=t-f",
             "grid_coordinate"=>"r; areal radius J=r+f",
-            # Describes the baseline solver; scripts/run_constrained.jl
-            # overwrites this label for constraint-solved runs.
-            "evolution"=>"partially constrained, RK4+Hamiltonian projection",
+            "method"=>"constraint_solved_mol_rk4",
+            "evolution"=>"MoL RK4; a from the Hamiltonian and A from the momentum constraint at every stage; B evolved",
             "snapshot_quantity"=>"Jphi=J*phi",
             "column_order"=>"a,B,Phi,Pi,phi"
         ))
@@ -209,9 +219,10 @@ function save_run(data::RunData, directory::AbstractString)
     # The directory describes one run, so first remove phi_J<J>.csv files left
     # by an earlier save_run with other observers (the files above are
     # overwritten anyway); no other file names are touched.
-    current=Set(waveform_filename(J) for J in data.settings.observers)
+    current=Set([waveform_filename.(data.settings.observers);
+                 waveform_filename_r.(data.settings.observers_r)])
     for name in readdir(directory)
-        if occursin(r"^phi_J[-+.0-9eE]+\.csv$",name) && !(name in current)
+        if occursin(r"^phi_[Jr][-+.0-9eE]+\.csv$",name) && !(name in current)
             rm(joinpath(directory,name))
         end
     end
@@ -261,6 +272,14 @@ function load_run(directory::AbstractString)
         push!(data.signals[j],v[4]); rows+=1
     end
     rows==length(data.times)*length(p.observers) || error("Missing observer rows")
+    # Fixed-coordinate-radius observers: one (t, phi) file each.
+    for (j,x) in enumerate(p.observers_r)
+        lines=readlines(joinpath(directory,waveform_filename_r(x)))
+        for line in lines[2:end]
+            push!(data.signals_r[j],parse(Float64,split(line,',')[2]))
+        end
+        length(data.signals_r[j])==length(data.times) || error("Missing rows in $(waveform_filename_r(x))")
+    end
     # Snapshots: a new frame starts whenever the time column changes.
     for line in Iterators.drop(eachline(joinpath(directory,"snapshots.csv")),1)
         v=parse.(Float64,split(line,','))

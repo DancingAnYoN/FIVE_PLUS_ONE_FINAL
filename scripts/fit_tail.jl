@@ -78,7 +78,7 @@ function fit_tail(run_dir::AbstractString; tmin::Real=150.0)
     println("Tail fit  phi(t) = A t^-gamma exp(B/t + C/t^2)   run: ", basename(run_dir))
     println("Times in M0 (M0 = $M0); residuals are in ln|phi| (relative residuals of phi).")
     for (J, t, phi) in read_waveforms(run_dir)
-        tmax = min(t[end], rmax - J)    # boundary-free part (scripts/run_options.jl)
+        tmax = min(t[end], rmax - J)    # boundary-free part (src/Parameters.jl, warn_outer_boundary)
         tmax > tmin + 50 || (println("\nJ = $J: window [$tmin, $tmax] too short, skipped"); continue)
         @printf("\nJ = %g M0, window t in [%g, %g]%s\n", J, tmin, tmax,
                 tmax < t[end] ? @sprintf(" (cut at rmax - J; data end at %g)", t[end]) : "")

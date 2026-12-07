@@ -1,13 +1,17 @@
 # A lightweight allocation/time probe. Run after verifying correctness.
 #   julia --project=. benchmarks/benchmark_rhs.jl
-# Times one baseline RHS evaluation on vacuum initial data. The first call
-# compiles; the measured calls should report zero allocations.
+# Times one RHS evaluation and one constraint solve on vacuum initial data.
+# The first calls compile; the measured calls should report zero allocations.
 using MMIEF
+const EV = MMIEF.Evolution
 p=Config(rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0)
 r,u=MMIEF.InitialData.initial_data(p)
-w=MMIEF.Evolution.Workspace(r)
-MMIEF.Evolution.setup_vacuum_balance!(p,w)
+w=EV.Workspace(r)
+EV.set_vacuum_balance!(p,w)
 du=similar(u)
-MMIEF.Evolution.rhs!(du,u,0.0,p,w)   # warm-up (compilation)
-println("RHS allocations (bytes): ",@allocated MMIEF.Evolution.rhs!(du,u,0.0,p,w))
-println("RHS elapsed time (seconds): ",@elapsed MMIEF.Evolution.rhs!(du,u,0.0,p,w))
+EV.rhs!(du,u,0.0,p,w)                    # warm-up (compilation)
+EV.project_constraints!(u,0.0,p,r)
+println("RHS allocations (bytes): ",@allocated EV.rhs!(du,u,0.0,p,w))
+println("RHS elapsed time (seconds): ",@elapsed EV.rhs!(du,u,0.0,p,w))
+println("Constraint solve allocations (bytes): ",@allocated EV.project_constraints!(u,0.0,p,r))
+println("Constraint solve elapsed time (seconds): ",@elapsed EV.project_constraints!(u,0.0,p,r))

@@ -1,0 +1,45 @@
+# MMIEF run parameters: copy this file, edit it, and run
+#   julia --project=. scripts/run.jl params/example.toml
+# Lengths and times are in units of M0 (G = c = 1). Every key is optional:
+# a missing key takes the default given in the comment. Results go to
+# results/<name>/, together with a copy of this file.
+
+[output]
+name = "example"          # output folder results/<name>/ (default: this file's name)
+plot = false              # true: render tail_loglog.png with the viz/ environment
+
+[initial_data]
+# Schwarzschild black hole of mass M0 plus a Gaussian scalar pulse
+#   phi(r) = pulse_amplitude * chi(r) * exp(-((r - pulse_r0)/pulse_sigma)^2),
+# where chi rises smoothly from 0 at cutoff_start to 1 at cutoff_end, so phi
+# vanishes near the horizon r = 2 M0. The pulse is ingoing at t = 0.
+M0 = 1.0                  # initial black-hole mass (default 1)
+pulse_amplitude = 1e-4    # 0 gives a vacuum Schwarzschild run (default 1e-4)
+pulse_r0 = 20.0           # pulse centre (default 20)
+pulse_sigma = 2.0         # pulse width (default 2)
+cutoff_start = 6.0        # chi = 0 for r <= cutoff_start (default 6)
+cutoff_end = 9.0          # chi = 1 for r >= cutoff_end (default 9)
+kr_ansatz = "marsa_choptuik"  # initial K^r_r: "marsa_choptuik" = paper Eq. (5.5),
+                          # "fortran" = set_kr of fortran_three_plus_one (default "marsa_choptuik")
+
+[grid]
+dr = 0.25                 # radial spacing (default 0.25)
+rmax = "auto"             # outer boundary; "auto" = smallest grid point
+                          # >= max(tmax + max(J, r) + 10, 70), so no boundary
+                          # signal reaches an observer before tmax (default "auto")
+
+[time]
+tmax = 600.0              # final coordinate time t (default 400)
+cfl = 0.125               # Courant number dt/dr; dr/8 keeps samples on multiples of output_dt (default 0.125)
+output_dt = 0.5           # cadence of observer samples and diagnostics (default 0.5)
+snapshot_dt = "auto"      # cadence of radial snapshots; "auto" = max(2, ceil(tmax/300)) (default "auto")
+
+[observers]
+J = [30.0]                # fixed areal radii J where phi(t, J) is recorded -> phi_J<J>.csv (default [10, 30, 50])
+r = [30.0]                # fixed grid coordinates r where phi(t, r) is recorded -> phi_r<r>.csv (default none)
+
+[numerics]
+ko_strength = 0.025       # Kreiss-Oliger dissipation, 0 to 0.15 (default 0.025)
+profile_stride = "auto"   # snapshots keep every n-th grid point; "auto" = about 1000 points (default "auto")
+check_mass_budget = true  # stop if the horizon mass grows unphysically (default true)
+mass_budget_fraction = 0.01

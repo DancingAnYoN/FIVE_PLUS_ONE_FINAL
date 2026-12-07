@@ -1,6 +1,6 @@
 # Render the scalar-pulse animation from a saved run directory.
 # Requires visualization environment; see README.
-#   julia --project=viz scripts/render_movie.jl results/quick
+#   julia --project=viz scripts/render_movie.jl results/example
 # Reads the saved CSV/TOML output only; the solver is not rerun.
 import MMIEF
 include(joinpath(@__DIR__,"..","viz","Visualization.jl"))

@@ -4,12 +4,8 @@
 # rigidly outward as the black hole grows.
 module Grid
 using ..Types: Config
-export RadialGrid, check_config, radial_grid
+export check_config, radial_grid
 
-struct RadialGrid
-    r::Vector{Float64}
-    dr::Float64
-end
 """Validate a `Config` before a grid is built; throws on the first violated assumption."""
 function check_config(p::Config)
     rh = 2*p.M0
@@ -25,9 +21,13 @@ function check_config(p::Config)
     p.pulse_sigma > 0 && p.pulse_amplitude >= 0 || error("Invalid pulse")
     # The cutoff keeps the scalar field exactly zero at the horizon initially.
     rh < p.cutoff_start < p.cutoff_end < p.pulse_r0 || error("Cutoff must lie between horizon and pulse")
+    p.kr_ansatz in ("marsa_choptuik", "fortran") ||
+        error("kr_ansatz must be \"marsa_choptuik\" or \"fortran\", got \"$(p.kr_ansatz)\"")
     # Initial check only: observers can still leave the grid later as f grows,
     # which the evolution loops detect.
     all(J -> rh < J < p.rmax, p.observers) || error("Observers must lie in domain")
+    all(x -> rh <= x <= p.rmax, p.observers_r) ||
+        error("Coordinate-radius observers must satisfy 2M0 <= r <= rmax")
     0 <= p.ko_strength <= 0.15 || error("Use a small KO strength")
     p.profile_stride >= 1 || error("profile_stride must be positive")
     p.mass_budget_fraction >= 0 || error("mass_budget_fraction must be nonnegative")
@@ -41,6 +41,4 @@ function radial_grid(p::Config)
     N = round(Int, (p.rmax - 2*p.M0) / p.dr) + 1
     return [2*p.M0 + (i - 1) * p.dr for i in 1:N]
 end
-
-RadialGrid(p::Config) = RadialGrid(radial_grid(p), p.dr)
 end # module Grid

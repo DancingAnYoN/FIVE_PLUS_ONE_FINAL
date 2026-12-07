@@ -90,4 +90,4 @@ amplitude the geometry is not exactly stationary Schwarzschild.
 
 The grid is uniform in `r` (not `J`); observer interpolation uses
 `r_obs(t)=J_obs-f(t)` and exported time `T=t-f(t)`.
-Physical waves are analyzed at `J_obs=(10,30,50)M0` in standard runs.
+Physical waves are analyzed at the radii `observers.J` of the parameter file (default `J_obs=(10,30,50)M0`).

@@ -26,9 +26,6 @@ jobs:
       - name: Synthetic QNM interpretation test
         shell: bash
         run: julia --project=. test/selftest_interpretation.jl
-      - name: Vacuum smoke evolution
+      - name: Short run from a parameter file
         shell: bash
-        run: julia --project=. scripts/run_simulation.jl --smoke --vacuum
-      - name: Constraint-solved vacuum smoke evolution
-        shell: bash
-        run: julia --project=. scripts/run_constrained.jl --smoke --vacuum
+        run: julia --project=. scripts/run.jl test/ci_run.toml

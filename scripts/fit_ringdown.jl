@@ -22,7 +22,7 @@
 using MMIEF
 using Printf
 include(joinpath(@__DIR__, "fit_tail.jl"))     # fit_tail, read_tail_fits, tail_model
-include(joinpath(@__DIR__, "run_options.jl"))  # render_in_viz
+include(joinpath(@__DIR__, "render_in_viz.jl"))
 
 const QNM_WR, QNM_WI = 0.110455, 0.104896   # scalar l=0 fundamental, units of M_f
 const RINGDOWN_JREF = 30.0                  # windows are specified at this J (in M0)

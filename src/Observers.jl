@@ -4,7 +4,7 @@ module Observers
 using Printf
 using ..Types: Config, IFIELD
 using ..Geometry: fdot_horizon
-export sample_fixed_J
+export sample_fixed_J, sample_fixed_r
 """Cubic Lagrange interpolation at fixed physical areal radius J_obs.
 
 A fixed-J observer must remain outside the horizon and within the shifted
@@ -47,5 +47,12 @@ function sample_fixed_J(u::Matrix{Float64}, r::Vector{Float64}, f::Float64,
     end
     return val
 end
+
+
+"""φ at the fixed grid coordinate `r_obs` (not a fixed areal radius: there
+J = r_obs + f(t) grows with the hole). Exact grid-point value when `r_obs` is a
+grid point, cubic Lagrange interpolation otherwise."""
+sample_fixed_r(u::Matrix{Float64}, r::Vector{Float64}, r_obs::Float64, p::Config) =
+    sample_fixed_J(u, r, 0.0, r_obs, p)
 
 end # module Observers

@@ -4,10 +4,10 @@ const FD=MMIEF.FiniteDifferences
 
 @testset "Grid and finite differences" begin
     p=Config(rmax=80.0,dr=0.25,tmax=1.0)
-    g=MMIEF.Grid.RadialGrid(p)
-    @test g.r[1] == 2*p.M0
-    @test g.r[end] ≈ p.rmax
-    @test all(isapprox.(diff(g.r),p.dr;atol=1e-14))
+    r=MMIEF.Grid.radial_grid(p)
+    @test r[1] == 2*p.M0
+    @test r[end] ≈ p.rmax
+    @test all(isapprox.(diff(r),p.dr;atol=1e-14))
     @test_throws ErrorException MMIEF.Grid.radial_grid(Config(dr=-0.1))
     # (rmax - 2)/dr = 1765.9999999999998 in floating point: the grid must
     # still end at rmax (floor used to drop the last point).

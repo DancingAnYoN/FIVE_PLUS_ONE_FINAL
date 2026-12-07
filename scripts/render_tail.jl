@@ -1,7 +1,7 @@
 # Late-time tail plot for a saved run: |φ| against observer time T = t - f on
 # log–log axes at every fixed-areal-radius observer, with a T⁻³ reference line,
 # and the local power index p(T) = -d ln|φ| / d ln T.
-#   julia --project=viz scripts/render_tail.jl results/standard [--show]
+#   julia --project=viz scripts/render_tail.jl results/example [--show]
 # Writes tail_loglog.png into the run directory and prints a short p(T)
 # summary. The run scripts call this with --plot. Reads the saved output only;
 # the solver is not rerun.
@@ -59,7 +59,7 @@ function make_tail_plot(run_dir::AbstractString; show_window::Bool=false)
         lines!(ax1, T[keep] ./ M, abs.(y[keep]); color=col, linewidth=2, label=name)
 
         # Last sample not yet causally connected to the outer boundary:
-        # coordinate time t <= rmax - J (see scripts/run_options.jl).
+        # coordinate time t <= rmax - J (see warn_outer_boundary in src/Parameters.jl).
         iclean = searchsortedlast(data.times, p.rmax - J)
         if iclean < length(T)
             for ax in (ax1, ax2)

@@ -13,7 +13,7 @@ unavailable in an AI sandbox; make that explicit.
 ## Practical checklist
 
 1. `Pkg.test()` with isolated core Julia environment.
-2. `--smoke --vacuum`: verify stationary Schwarzschild, `f=0`,
+2. Vacuum run (`pulse_amplitude = 0` in the parameter file): verify stationary Schwarzschild, `f=0`,
    `fdot=0`, `M_h=M0`, and small constraint residuals.
 3. Short weak-field run with finite fields, sensible horizon mass increase
    bounded by outer mass, and no observer leaving the domain.
