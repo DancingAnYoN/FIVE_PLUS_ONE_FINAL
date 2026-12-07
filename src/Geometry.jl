@@ -3,7 +3,7 @@
 module Geometry
 using ..Types: Config, IA, IB, IPHI, IPI
 export schwarzschild_fields, schwarzschild_Bprime, fdot_horizon,
-       lapse_shift, misner_sharp_mass, horizon_radius, mmief_outgoing_delay
+       lapse_shift, misner_sharp_mass, mmief_outgoing_delay
 """
 Vacuum Schwarzschild values for f=0, useful as an exact stationary benchmark.
 
@@ -50,8 +50,6 @@ end
 # Misner–Sharp mass m = (J/2)(1 - g^{μν}∂_μJ ∂_νJ) = (J/2)(1 - 1/a² + J²B²),
 # using ∂_r J = 1. An apparent horizon (aJB = 1) has m = J/2.
 @inline misner_sharp_mass(J,a,B) = J/2*(1-1/a^2+(J*B)^2)
-# Areal radius of the horizon, J_h = r_h + f with r_h = 2*M0; M_h = J_h/2.
-@inline horizon_radius(p::Config,f::Real)=2*p.M0+f
 """
 Horizon-locked coordinate growth rate, Eq. (2.20).
 

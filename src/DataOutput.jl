@@ -155,9 +155,8 @@ function save_run(data::RunData, directory::AbstractString)
             "units"=>"G=c=1; M0 in config.toml",
             "time_coordinate"=>"t; T_asymptotic=t-f",
             "grid_coordinate"=>"r; areal radius J=r+f",
-            # Describes the baseline solver; scripts/run_constrained.jl
-            # overwrites this label for constraint-solved runs.
-            "evolution"=>"partially constrained, RK4+Hamiltonian projection",
+            "method"=>"constraint_solved_mol_rk4",
+            "evolution"=>"MoL RK4; a from the Hamiltonian and A from the momentum constraint at every stage; B evolved",
             "snapshot_quantity"=>"Jphi=J*phi",
             "column_order"=>"a,B,Phi,Pi,phi"
         ))

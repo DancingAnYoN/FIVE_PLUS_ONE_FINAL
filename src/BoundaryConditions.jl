@@ -36,15 +36,13 @@ of their discretization.
 
 Overwrites the RHS at the last grid point with outgoing advection conditions
 (c = 1 - 2β), each a Sommerfeld condition on a quantity with the expected falloff:
-  a: (∂_t + c∂_r)[J(a-1)] = 0     since a - 1 = O(1/J)
   B: (∂_t + c∂_r)[J²B]    = 0     since B = O(1/J²)
   Φ: radial derivative of the condition on Jφ, using ∂_r c = -2∂_r β.
-The φ row keeps its interior RHS.
+The φ row keeps its interior RHS; a is solved from the Hamiltonian constraint.
 """
-function outer_rhs!(du,u,J,beta,fd,dAmetric,dB,dPhi,dBeta)
+function outer_rhs!(du,u,J,beta,fd,dB,dPhi,dBeta)
     i=size(u,1)
     Ji=J[i]; b=beta[i]; c=1-2*b
-    du[i,IA] = -c*dAmetric[i]-(fd+c)*(u[i,IA]-1)/Ji
     du[i,IB] = -c*dB[i]-2*(fd+c)*u[i,IB]/Ji
     du[i,IPHI] = -c*dPhi[i]-(fd+c-2*Ji*dBeta[i])*u[i,IPHI]/Ji +
                   (fd+c+2*Ji*dBeta[i])*u[i,IFIELD]/Ji^2

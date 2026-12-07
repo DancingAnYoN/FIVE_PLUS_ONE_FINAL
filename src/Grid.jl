@@ -4,12 +4,8 @@
 # rigidly outward as the black hole grows.
 module Grid
 using ..Types: Config
-export RadialGrid, check_config, radial_grid
+export check_config, radial_grid
 
-struct RadialGrid
-    r::Vector{Float64}
-    dr::Float64
-end
 """Validate a `Config` before a grid is built; throws on the first violated assumption."""
 function check_config(p::Config)
     rh = 2*p.M0
@@ -41,6 +37,4 @@ function radial_grid(p::Config)
     N = round(Int, (p.rmax - 2*p.M0) / p.dr) + 1
     return [2*p.M0 + (i - 1) * p.dr for i in 1:N]
 end
-
-RadialGrid(p::Config) = RadialGrid(radial_grid(p), p.dr)
 end # module Grid

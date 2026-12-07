@@ -12,7 +12,7 @@ const CNS=MMIEF.Constraints
         @test gauge.alpha ≈ s.a*(1-s.beta) atol=1e-12
         @test gauge.alpha > 0
     end
-    @test maximum(abs,MMIEF.vacuum_test(dr=0.25,rmax=80.0)) < 1e-10
+    @test MMIEF.vacuum_rhs(dr=0.25,rmax=80.0).maximum_rhs < 1e-10
 end
 
 @testset "Constrained Gaussian initial geometry" begin

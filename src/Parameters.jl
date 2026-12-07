@@ -1,0 +1,146 @@
+# Run parameters from a TOML text file (see params/example.toml and SETTINGS.md).
+#
+# The file has one table per topic; every key is optional and a missing key
+# takes the `Config` default. Unknown tables or keys are errors, so a typo
+# cannot be silently ignored. Lengths and times are in units of M0.
+module Parameters
+using Printf, TOML
+using ..Types: Config
+using ..Grid: check_config
+using ..DataOutput: waveform_filename
+export read_parameters, warn_outer_boundary
+
+# Table => keys allowed in it. Except where noted, a key is the `Config` field
+# of the same name (see src/Types.jl).
+const SECTIONS = Dict(
+    "output"       => ("name", "plot"),
+    "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
+                       "cutoff_start", "cutoff_end"),
+    "grid"         => ("dr", "rmax"),
+    "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
+    "observers"    => ("J",),                  # Config field `observers`
+    "numerics"     => ("ko_strength", "profile_stride",
+                       "check_mass_budget", "mass_budget_fraction"),
+)
+
+# rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J),
+# and never closer than AUTO_MIN_RMAX (keeps the default pulse at r0 = 20 far
+# from the boundary). Both in units of M0.
+const AUTO_MARGIN = 10.0
+const AUTO_MIN_RMAX = 70.0
+
+"""
+    read_parameters(path) -> (p::Config, name::String, plot::Bool)
+
+Read a parameter file. Lengths and times are given in units of M0 and scaled
+by `M0` (every key except `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
+`profile_stride` and the mass-budget settings). Three keys are "auto" when
+they are missing or set to "auto":
+
+- `grid.rmax`: the smallest grid-aligned r_max >= max(tmax + max(J) + 10, 70),
+  so no outer-boundary signal can reach an observer before tmax;
+- `time.snapshot_dt`: max(2, ceil(tmax/300)), at most about 300 snapshots;
+- `numerics.profile_stride`: max(4, ceil(N/1000)), about 1000 points each.
+
+`name` (the output folder under results/) defaults to the file name without
+`.toml`; `plot` defaults to false.
+"""
+function read_parameters(path::AbstractString)
+    raw = TOML.parsefile(path)
+    flat = Dict{String,Any}()
+    for (section, table) in raw
+        haskey(SECTIONS, section) ||
+            error("$path: unknown table [$section]; allowed: $(join(sort(collect(keys(SECTIONS))), ", "))")
+        table isa AbstractDict || error("$path: \"$section\" must be a table [$section]")
+        for (key, value) in table
+            key in SECTIONS[section] ||
+                error("$path: unknown key \"$key\" in [$section]; allowed: $(join(SECTIONS[section], ", "))")
+            flat[key] = value
+        end
+    end
+    name = String(get(flat, "name", splitext(basename(path))[1]))
+    plot = get(flat, "plot", false)::Bool
+    return build_config(flat, path), name, plot
+end
+
+# Missing or "auto".
+isauto(flat, key) = (x = get(flat, key, "auto"); x isa AbstractString && x == "auto")
+
+function number(flat, key, default, path)
+    x = get(flat, key, default)
+    x isa Real && !(x isa Bool) || error("$path: \"$key\" must be a number, got $(repr(x))")
+    return Float64(x)
+end
+
+function build_config(flat::Dict{String,Any}, path::AbstractString)
+    d = Config()   # defaults
+    M0 = number(flat, "M0", d.M0, path)
+    len(key, default) = M0 * number(flat, key, default/d.M0, path)   # lengths, times in M0
+    J = get(flat, "J", d.observers ./ d.M0)
+    J isa Real && (J = [J])
+    (J isa AbstractVector && !isempty(J) && all(x -> x isa Real, J)) ||
+        error("$path: observers.J must be a number or a list of numbers")
+    observers = M0 .* Float64.(J)
+    tmax = len("tmax", d.tmax)
+    dr = len("dr", d.dr)
+    rh = 2*M0
+    rmax = if isauto(flat, "rmax")
+        target = M0*max(tmax/M0 + maximum(J) + AUTO_MARGIN, AUTO_MIN_RMAX)
+        rh + dr*ceil((target - rh)/dr - 1e-9)        # (rmax - 2M0)/dr is an integer
+    else
+        len("rmax", d.rmax)
+    end
+    N = round(Int, (rmax - rh)/dr) + 1
+    snapshot_dt = isauto(flat, "snapshot_dt") ?
+        M0*max(2.0, ceil(tmax/M0/300)) : len("snapshot_dt", d.snapshot_dt)
+    profile_stride = isauto(flat, "profile_stride") ?
+        max(4, cld(N, 1000)) : flat["profile_stride"]
+    profile_stride isa Integer || error("$path: \"profile_stride\" must be an integer or \"auto\"")
+    check = get(flat, "check_mass_budget", d.check_mass_budget)
+    check isa Bool || error("$path: \"check_mass_budget\" must be true or false")
+    p = Config(M0=M0, rmax=rmax, dr=dr,
+               cfl=number(flat, "cfl", d.cfl, path), tmax=tmax,
+               pulse_r0=len("pulse_r0", d.pulse_r0),
+               pulse_sigma=len("pulse_sigma", d.pulse_sigma),
+               pulse_amplitude=number(flat, "pulse_amplitude", d.pulse_amplitude, path),
+               cutoff_start=len("cutoff_start", d.cutoff_start),
+               cutoff_end=len("cutoff_end", d.cutoff_end),
+               ko_strength=number(flat, "ko_strength", d.ko_strength, path),
+               output_dt=len("output_dt", d.output_dt),
+               snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),
+               observers=observers, check_mass_budget=check,
+               mass_budget_fraction=number(flat, "mass_budget_fraction", d.mass_budget_fraction, path))
+    check_config(p)
+    allunique(observers) || error("$path: observer radii J must be distinct")
+    allunique(waveform_filename.(observers)) ||
+        error("$path: observer radii J are too close: they share a phi_J<J>.csv file name")
+    return p
+end
+
+"""
+Warn when an observer can see the outer boundary before t_max.
+
+In this gauge (α = a(1-β)) the ingoing scalar characteristic has coordinate
+speed exactly 1. B is carried inward more slowly; on the Schwarzschild
+background its speed is 1 - β(1-β) <= 1. a and A are reconstructed from the
+horizon outward, and ḟ uses horizon data only. The observer's grid point
+r_obs = J - f(t) moves only inward (f >= 0). Hence, for the continuum
+equations, nothing from the outer boundary r = rmax reaches J before
+t = rmax - J. Below that time φ(t, J) cannot contain boundary reflections. This
+is a sufficient condition, not an estimate of the reflection amplitude.
+"""
+function warn_outer_boundary(p::Config)
+    for J in p.observers
+        t_causal = p.rmax - J
+        if p.tmax > t_causal
+            @printf("""
+            WARNING: tmax/M0 = %g exceeds (rmax - J)/M0 = %g for the observer at J/M0 = %g.
+                     From t/M0 = %g on, phi(t,J) is causally connected to the outer
+                     boundary at rmax/M0 = %g and may contain boundary reflections.
+                     Use rmax = "auto" or a larger rmax before using the late-time data.
+            """, p.tmax/p.M0, t_causal/p.M0, J/p.M0, t_causal/p.M0, p.rmax/p.M0)
+        end
+    end
+end
+
+end # module Parameters
