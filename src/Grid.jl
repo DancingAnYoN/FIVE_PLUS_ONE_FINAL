@@ -24,6 +24,8 @@ function check_config(p::Config)
     # Initial check only: observers can still leave the grid later as f grows,
     # which the evolution loops detect.
     all(J -> rh < J < p.rmax, p.observers) || error("Observers must lie in domain")
+    all(x -> rh <= x <= p.rmax, p.observers_r) ||
+        error("Coordinate-radius observers must satisfy 2M0 <= r <= rmax")
     0 <= p.ko_strength <= 0.15 || error("Use a small KO strength")
     p.profile_stride >= 1 || error("profile_stride must be positive")
     p.mass_budget_fraction >= 0 || error("mass_budget_fraction must be nonnegative")

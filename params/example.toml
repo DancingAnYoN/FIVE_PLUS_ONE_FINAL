@@ -23,7 +23,7 @@ cutoff_end = 9.0          # chi = 1 for r >= cutoff_end (default 9)
 [grid]
 dr = 0.25                 # radial spacing (default 0.25)
 rmax = "auto"             # outer boundary; "auto" = smallest grid point
-                          # >= max(tmax + max(J) + 10, 70), so no boundary
+                          # >= max(tmax + max(J, r) + 10, 70), so no boundary
                           # signal reaches an observer before tmax (default "auto")
 
 [time]
@@ -33,7 +33,8 @@ output_dt = 0.5           # cadence of observer samples and diagnostics (default
 snapshot_dt = "auto"      # cadence of radial snapshots; "auto" = max(2, ceil(tmax/300)) (default "auto")
 
 [observers]
-J = [30.0]                # fixed areal radii where phi(t, J) is recorded (default [10, 30, 50])
+J = [30.0]                # fixed areal radii J where phi(t, J) is recorded -> phi_J<J>.csv (default [10, 30, 50])
+r = [30.0]                # fixed grid coordinates r where phi(t, r) is recorded -> phi_r<r>.csv (default none)
 
 [numerics]
 ko_strength = 0.025       # Kreiss-Oliger dissipation, 0 to 0.15 (default 0.025)

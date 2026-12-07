@@ -41,7 +41,7 @@ J = [10.0, 30.0, 50.0]
 ```
 
 With `rmax = "auto"` (the default) the outer boundary is placed at
-`r_max >= t_max + max(J) + 10`, so no outer-boundary signal can reach an
+`r_max >= t_max + max(J, r) + 10`, so no outer-boundary signal can reach an
 observer during the run. The key reference is [SETTINGS.md](SETTINGS.md).
 
 Results go to `results/<name>/` (default name: the file name without
@@ -54,8 +54,9 @@ Results go to `results/<name>/` (default name: the file name without
 | `parameters.toml` | copy of the parameter file |
 | `config.toml` | every resolved parameter (after `"auto"` and units of M0) |
 | `metadata.toml` | schema version, coordinate and unit conventions |
-| `phi_J<J>.csv` | `(t, phi)` at one observer, every `output_dt` |
-| `observers.csv` | `(t, T_asymptotic, J_obs, phi)` for all observers |
+| `phi_J<J>.csv` | `(t, phi)` at one fixed areal radius J, every `output_dt` |
+| `phi_r<r>.csv` | `(t, phi)` at one fixed grid coordinate r, every `output_dt` |
+| `observers.csv` | `(t, T_asymptotic, J_obs, phi)` for all fixed-J observers |
 | `diagnostics.csv` | `f`, horizon mass, outer mass, constraint norms |
 | `snapshots.csv` | `(t, f, r, J, Jphi)` radial profiles for movies |
 | `final_state.csv` | the five state columns `a, B, Phi, Pi, phi` at `t_max` |

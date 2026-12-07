@@ -33,7 +33,8 @@ With `M0 = 1` (the default) the numbers are used as written.
 | | `cfl` | 0.125 | Courant number Δt/Δr, reduced automatically if a speed exceeds 1 (not scaled) |
 | | `output_dt` | 0.5 | cadence of observer samples and diagnostics |
 | | `snapshot_dt` | `"auto"` | cadence of radial snapshots, a number or `"auto"` |
-| `[observers]` | `J` | [10, 30, 50] | fixed areal radii J_obs, one number or a list |
+| `[observers]` | `J` | [10, 30, 50] | fixed areal radii J_obs, one number or a list; output `phi_J<J>.csv` |
+| | `r` | none | fixed grid coordinates r_obs, one number or a list; output `phi_r<r>.csv` |
 | `[numerics]` | `ko_strength` | 0.025 | Kreiss–Oliger dissipation strength σ_KO (not scaled) |
 | | `profile_stride` | `"auto"` | snapshots keep every n-th grid point, an integer or `"auto"` |
 | | `check_mass_budget` | `true` | stop if the horizon mass grows unphysically |
@@ -52,7 +53,7 @@ paper's φ = A r exp[−(r − c)^d/σ^d], needs a change there.
 
 ## 2. Automatic values
 
-- `rmax = "auto"`: the smallest grid point r_max ≥ max(t_max + max(J) + 10, 70),
+- `rmax = "auto"`: the smallest grid point r_max ≥ max(t_max + max(J, r) + 10, 70),
   in units of M0. Then no outer-boundary signal reaches any observer before
   t_max (see `warn_outer_boundary` in [`src/Parameters.jl`](src/Parameters.jl)).
 - `snapshot_dt = "auto"`: max(2, ceil(t_max/300)), so at most about 300 snapshots.
@@ -71,7 +72,7 @@ paper's φ = A r exp[−(r − c)^d/σ^d], needs a change there.
 - `tmax`, `output_dt`, `snapshot_dt` are positive;
 - `pulse_sigma > 0` and `pulse_amplitude ≥ 0`;
 - `2·M0 < cutoff_start < cutoff_end < pulse_r0`;
-- every observer satisfies `2·M0 < J_obs < rmax`;
+- every observer satisfies `2·M0 < J_obs < rmax` and `2·M0 ≤ r_obs ≤ rmax`;
 - `0 ≤ ko_strength ≤ 0.15`;
 - `profile_stride ≥ 1` and `mass_budget_fraction ≥ 0`.
 
@@ -103,5 +104,8 @@ not passed keep the defaults of Section 1 (`rmax` 600, `snapshot_dt` 2,
 - **Dissipation:** KO is a numerical stabilizer; check that results do not
   depend on `ko_strength` under refinement.
 - **Observers:** `J` are fixed *areal* radii; their grid location
-  r = J − f(t) moves inward as the hole grows. Output also includes
-  T = t − f(t).
+  r = J − f(t) moves inward as the hole grows. `r` are fixed grid
+  coordinates, whose areal radius J = r + f(t) grows with the hole; a value on
+  the grid (r = 2 + k·dr) is sampled exactly, others by cubic interpolation.
+  Every file holds coordinate time t; `observers.csv` and `diagnostics.csv`
+  also give T = t − f(t).

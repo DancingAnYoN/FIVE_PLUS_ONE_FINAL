@@ -20,6 +20,7 @@ Base.@kwdef struct Config
     snapshot_dt::Float64 = 2.0     # cadence of radial profile snapshots
     profile_stride::Int = 4        # snapshots keep every profile_stride-th grid point
     observers::Vector{Float64} = [10.0, 30.0, 50.0]  # fixed areal radii J_obs (absolute values)
+    observers_r::Vector{Float64} = Float64[]  # fixed grid coordinates r_obs (absolute values)
     # Fail early when the horizon mass exceeds the initial outer mass by
     # far more than can be attributed to truncation error. A weak, isolated
     # ingoing pulse cannot increase the BH mass by many solar/geometric units.

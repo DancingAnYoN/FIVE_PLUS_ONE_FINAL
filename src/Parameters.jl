@@ -7,7 +7,7 @@ module Parameters
 using Printf, TOML
 using ..Types: Config
 using ..Grid: check_config
-using ..DataOutput: waveform_filename
+using ..DataOutput: waveform_filename, waveform_filename_r
 export read_parameters, warn_outer_boundary
 
 # Table => keys allowed in it. Except where noted, a key is the `Config` field
@@ -18,12 +18,12 @@ const SECTIONS = Dict(
                        "cutoff_start", "cutoff_end"),
     "grid"         => ("dr", "rmax"),
     "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
-    "observers"    => ("J",),                  # Config field `observers`
+    "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
     "numerics"     => ("ko_strength", "profile_stride",
                        "check_mass_budget", "mass_budget_fraction"),
 )
 
-# rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J),
+# rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J, r),
 # and never closer than AUTO_MIN_RMAX (keeps the default pulse at r0 = 20 far
 # from the boundary). Both in units of M0.
 const AUTO_MARGIN = 10.0
@@ -37,7 +37,7 @@ by `M0` (every key except `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
 `profile_stride` and the mass-budget settings). Three keys are "auto" when
 they are missing or set to "auto":
 
-- `grid.rmax`: the smallest grid-aligned r_max >= max(tmax + max(J) + 10, 70),
+- `grid.rmax`: the smallest grid-aligned r_max >= max(tmax + max(J, r) + 10, 70),
   so no outer-boundary signal can reach an observer before tmax;
 - `time.snapshot_dt`: max(2, ceil(tmax/300)), at most about 300 snapshots;
 - `numerics.profile_stride`: max(4, ceil(N/1000)), about 1000 points each.
@@ -76,16 +76,20 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     d = Config()   # defaults
     M0 = number(flat, "M0", d.M0, path)
     len(key, default) = M0 * number(flat, key, default/d.M0, path)   # lengths, times in M0
-    J = get(flat, "J", d.observers ./ d.M0)
-    J isa Real && (J = [J])
-    (J isa AbstractVector && !isempty(J) && all(x -> x isa Real, J)) ||
-        error("$path: observers.J must be a number or a list of numbers")
+    radii(key, default) = (x = get(flat, key, default); x isa Real ? [x] : x)
+    J, R = radii("J", d.observers ./ d.M0), radii("r", Float64[])
+    for (key, x) in (("J", J), ("r", R))
+        (x isa AbstractVector && all(v -> v isa Real, x)) ||
+            error("$path: observers.$key must be a number or a list of numbers")
+    end
+    isempty(J) && isempty(R) && error("$path: give at least one observer, J or r")
     observers = M0 .* Float64.(J)
+    observers_r = M0 .* Float64.(R)
     tmax = len("tmax", d.tmax)
     dr = len("dr", d.dr)
     rh = 2*M0
     rmax = if isauto(flat, "rmax")
-        target = M0*max(tmax/M0 + maximum(J) + AUTO_MARGIN, AUTO_MIN_RMAX)
+        target = M0*max(tmax/M0 + maximum([J; R]) + AUTO_MARGIN, AUTO_MIN_RMAX)
         rh + dr*ceil((target - rh)/dr - 1e-9)        # (rmax - 2M0)/dr is an integer
     else
         len("rmax", d.rmax)
@@ -108,12 +112,13 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
                output_dt=len("output_dt", d.output_dt),
                snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),
-               observers=observers, check_mass_budget=check,
+               observers=observers, observers_r=observers_r, check_mass_budget=check,
                mass_budget_fraction=number(flat, "mass_budget_fraction", d.mass_budget_fraction, path))
     check_config(p)
     allunique(observers) || error("$path: observer radii J must be distinct")
-    allunique(waveform_filename.(observers)) ||
-        error("$path: observer radii J are too close: they share a phi_J<J>.csv file name")
+    allunique(observers_r) || error("$path: observer radii r must be distinct")
+    allunique(waveform_filename.(observers)) && allunique(waveform_filename_r.(observers_r)) ||
+        error("$path: observer radii are too close: they share a phi_J<J>.csv or phi_r<r>.csv file name")
     return p
 end
 
@@ -130,7 +135,7 @@ t = rmax - J. Below that time φ(t, J) cannot contain boundary reflections. This
 is a sufficient condition, not an estimate of the reflection amplitude.
 """
 function warn_outer_boundary(p::Config)
-    for J in p.observers
+    for J in [p.observers; p.observers_r]   # a fixed r_obs is as far from rmax as J = r_obs at f = 0
         t_causal = p.rmax - J
         if p.tmax > t_causal
             @printf("""

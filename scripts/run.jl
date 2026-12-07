@@ -5,7 +5,8 @@
 # The file format is described in params/example.toml and SETTINGS.md.
 # Output: results/<name>/ with the standard run files (config.toml,
 # metadata.toml, diagnostics.csv, observers.csv, snapshots.csv,
-# final_state.csv), one phi_J<J>.csv with (t, phi) per observer, and
+# final_state.csv), one phi_J<J>.csv or phi_r<r>.csv with (t, phi) per
+# observer, and
 # parameters.toml, a copy of the parameter file.
 using MMIEF
 using Printf
@@ -26,9 +27,11 @@ function run_file(path::AbstractString; plot::Union{Nothing,Bool}=nothing)
     @printf("Run %s from %s\n", name, path)
     @printf("  pulse: amplitude %g, r0 = %g, sigma = %g;  M0 = %g\n",
             p.pulse_amplitude, p.pulse_r0/p.M0, p.pulse_sigma/p.M0, p.M0)
-    @printf("  grid: dr = %g, rmax = %g, N = %d;  tmax = %g, cfl = %g;  observers J = %s\n",
-            p.dr/p.M0, p.rmax/p.M0, N, p.tmax/p.M0, p.cfl,
-            join([@sprintf("%g", J/p.M0) for J in p.observers], ", "))
+    @printf("  grid: dr = %g, rmax = %g, N = %d;  tmax = %g, cfl = %g\n",
+            p.dr/p.M0, p.rmax/p.M0, N, p.tmax/p.M0, p.cfl)
+    @printf("  observers: J = [%s], r = [%s]\n",
+            join([@sprintf("%g", J/p.M0) for J in p.observers], ", "),
+            join([@sprintf("%g", x/p.M0) for x in p.observers_r], ", "))
     warn_outer_boundary(p)
     isdir(outdir) && println("  overwriting the run files in existing ", outdir)
     data = run_evolution(p)
@@ -37,6 +40,9 @@ function run_file(path::AbstractString; plot::Union{Nothing,Bool}=nothing)
     println("Saved run: ", saved)
     for J in p.observers
         println("Saved (t, phi) at J = $(J/p.M0): ", joinpath(saved, waveform_filename(J)))
+    end
+    for x in p.observers_r
+        println("Saved (t, phi) at r = $(x/p.M0): ", joinpath(saved, waveform_filename_r(x)))
     end
     plot && render_in_viz("render_tail.jl", saved)
     return data

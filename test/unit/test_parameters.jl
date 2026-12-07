@@ -28,3 +28,26 @@ using MMIEF
         @test_throws ErrorException read_parameters(file("[grid]\nrmax = 10\n"))   # observers outside
     end
 end
+
+@testset "Fixed coordinate-radius observers" begin
+    mktempdir() do dir
+        path = joinpath(dir, "rcase.toml")
+        write(path, "[grid]\ndr = 0.5\nrmax = 70\n[time]\ntmax = 3\n[observers]\nJ = 30\nr = [30, 12.25]\n")
+        p, _, _ = read_parameters(path)
+        @test p.observers == [30.0] && p.observers_r == [30.0, 12.25]
+        data = run_evolution(p; verbose=false)
+        i30 = findfirst(==(30.0), data.r)                  # r = 30 is a grid point
+        @test data.signals_r[1][end] == data.final_state[i30, 5]
+        @test any(!iszero, data.signals_r[2])
+        out = save_run(data, joinpath(dir, "out"))
+        @test isfile(joinpath(out, "phi_r30.csv")) && isfile(joinpath(out, "phi_r12.25.csv"))
+        back = load_run(out)
+        @test back.signals_r == data.signals_r
+        @test back.settings.observers_r == p.observers_r
+        # Only r observers: allowed. No observers at all: an error.
+        write(path, "[observers]\nJ = []\nr = 30\n")
+        @test read_parameters(path)[1].observers == Float64[]
+        write(path, "[observers]\nJ = []\n")
+        @test_throws ErrorException read_parameters(path)
+    end
+end
