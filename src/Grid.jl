@@ -21,6 +21,8 @@ function check_config(p::Config)
     p.pulse_sigma > 0 && p.pulse_amplitude >= 0 || error("Invalid pulse")
     # The cutoff keeps the scalar field exactly zero at the horizon initially.
     rh < p.cutoff_start < p.cutoff_end < p.pulse_r0 || error("Cutoff must lie between horizon and pulse")
+    p.kr_ansatz in ("marsa_choptuik", "fortran") ||
+        error("kr_ansatz must be \"marsa_choptuik\" or \"fortran\", got \"$(p.kr_ansatz)\"")
     # Initial check only: observers can still leave the grid later as f grows,
     # which the evolution loops detect.
     all(J -> rh < J < p.rmax, p.observers) || error("Observers must lie in domain")

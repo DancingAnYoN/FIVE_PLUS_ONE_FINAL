@@ -27,6 +27,7 @@ With `M0 = 1` (the default) the numbers are used as written.
 | | `pulse_r0` | 20 | pulse centre r0 |
 | | `pulse_sigma` | 2 | pulse width σ |
 | | `cutoff_start`, `cutoff_end` | 6, 9 | φ ≡ 0 for r ≤ cutoff_start, unmodified for r ≥ cutoff_end |
+| | `kr_ansatz` | `"marsa_choptuik"` | initial K^r_r: `"marsa_choptuik"` = paper Eq. (5.5), `"fortran"` = `set_kr` of fortran_three_plus_one (see EQUATIONS.md) |
 | `[grid]` | `dr` | 0.25 | radial spacing |
 | | `rmax` | `"auto"` | outer boundary, a number or `"auto"` (Section 2) |
 | `[time]` | `tmax` | 400 | final coordinate time t |

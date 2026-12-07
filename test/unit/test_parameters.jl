@@ -26,6 +26,10 @@ using MMIEF
         @test_throws ErrorException read_parameters(file("[time]\ntmax = \"long\"\n"))
         @test_throws ErrorException read_parameters(file("[observers]\nJ = [30, 30]\n"))
         @test_throws ErrorException read_parameters(file("[grid]\nrmax = 10\n"))   # observers outside
+        # Initial K^r_r choice: paper (5.5) by default, or the Fortran code's.
+        @test read_parameters(file(""))[1].kr_ansatz == "marsa_choptuik"
+        @test read_parameters(file("[initial_data]\nkr_ansatz = \"fortran\"\n"))[1].kr_ansatz == "fortran"
+        @test_throws ErrorException read_parameters(file("[initial_data]\nkr_ansatz = \"vaidya\"\n"))
     end
 end
 

@@ -15,6 +15,9 @@ Base.@kwdef struct Config
     pulse_amplitude::Float64 = 1e-4  # amplitude ε; 0 gives a vacuum Schwarzschild run
     cutoff_start::Float64 = 6.0    # pulse is exactly zero for r <= cutoff_start ...
     cutoff_end::Float64 = 9.0      # ... and unmodified for r >= cutoff_end
+    # Initial K^r_r: "marsa_choptuik" = Eq. (5.5) of the paper; "fortran" = set_kr
+    # of fortran_three_plus_one (see InitialData.jl and EQUATIONS.md).
+    kr_ansatz::String = "marsa_choptuik"
     ko_strength::Float64 = 0.025   # Kreiss–Oliger dissipation coefficient σ_KO
     output_dt::Float64 = 0.5       # cadence of diagnostics and observer samples
     snapshot_dt::Float64 = 2.0     # cadence of radial profile snapshots

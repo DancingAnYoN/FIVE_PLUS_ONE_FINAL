@@ -115,13 +115,32 @@ Start from a Gaussian profile with a smooth cutoff near the horizon:
 \]
 
 The initial metric is not kept exactly Schwarzschild when \(\varepsilon\ne0\).
-We solve the two constraints radially with the initial extrinsic-curvature
-ansatz
+The constraints fix only two of \(a_0, A_0, B_0\); the third, \(A_0\), is a
+free choice of the initial hypersurface. We solve the two constraints radially
+for \(m\) and \(B_0\), with \(a_0(r)=[1-2m(r)/r+(rB_0(r))^2]^{-1/2}\) and
+\(A_0\) chosen by `kr_ansatz` in the parameter file:
 
+- `"marsa_choptuik"` (default), Eq. (5.5) of the paper:
 \[
- A_0(r)=-\frac{2m(r)(r+m(r))}{[r(r+2m(r))]^{3/2}},
- \qquad a_0(r)=[1-2m(r)/r+(rB_0(r))^2]^{-1/2}.
+ A_0(r)=-\frac{2m(r)(r+m(r))}{[r(r+2m(r))]^{3/2}}.
 \]
+- `"fortran"`, `set_kr` of `fortran_three_plus_one` (`marsa_MMIEF_v2.f`, `cc = 1`,
+  `k1 = 0` at \(t=0\); its units \(4\pi G=1\) converted to \(G=1\)), with
+  \(q=1+arB\):
+\[
+ A_0=\frac{1}{qa}\left[\frac{(2-q-a^2/q)(q+1)}{2r}+2\pi r(\Phi^2+\Pi^2)\right].
+\]
+  With the constraints, \(X\equiv arB-a^2+1\) obeys
+  \(X'=-2\pi r(\Pi-\Phi)^2+O(X)\), so \(X=0\) wherever \(\Pi=\Phi\). \(X=0\)
+  means \(B_0=B_S(m(r),r)\) and \(a_0=a_S(m(r),r)\), the slice of an ingoing
+  Vaidya shell in IEF form.
+
+Both choices give exact Schwarzschild data in vacuum. Outside the pulse the
+momentum constraint gives \(B_0=B_S(M_\infty,r)+C/r\). With (5.5),
+\(C\approx-M_{\rm pulse}/23\) for the default pulse, so the outer region is
+Schwarzschild on a slightly tilted, not an IEF, slice (shift at infinity
+\(\approx C\)). With `"fortran"`, \(C=X(\infty)\), which is smaller by a
+factor of about 300 for the Fortran's default pulse.
 
 At the horizon, in the scalar-free cutoff region,
 \(m(r_h)=M_0\), \(B(r_h)=1/(2\sqrt2M_0)\).

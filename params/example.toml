@@ -19,6 +19,8 @@ pulse_r0 = 20.0           # pulse centre (default 20)
 pulse_sigma = 2.0         # pulse width (default 2)
 cutoff_start = 6.0        # chi = 0 for r <= cutoff_start (default 6)
 cutoff_end = 9.0          # chi = 1 for r >= cutoff_end (default 9)
+kr_ansatz = "marsa_choptuik"  # initial K^r_r: "marsa_choptuik" = paper Eq. (5.5),
+                          # "fortran" = set_kr of fortran_three_plus_one (default "marsa_choptuik")
 
 [grid]
 dr = 0.25                 # radial spacing (default 0.25)

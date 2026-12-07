@@ -15,7 +15,7 @@ export read_parameters, warn_outer_boundary
 const SECTIONS = Dict(
     "output"       => ("name", "plot"),
     "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
-                       "cutoff_start", "cutoff_end"),
+                       "cutoff_start", "cutoff_end", "kr_ansatz"),
     "grid"         => ("dr", "rmax"),
     "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
     "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
@@ -102,13 +102,15 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     profile_stride isa Integer || error("$path: \"profile_stride\" must be an integer or \"auto\"")
     check = get(flat, "check_mass_budget", d.check_mass_budget)
     check isa Bool || error("$path: \"check_mass_budget\" must be true or false")
+    kr_ansatz = get(flat, "kr_ansatz", d.kr_ansatz)
+    kr_ansatz isa AbstractString || error("$path: \"kr_ansatz\" must be a string")
     p = Config(M0=M0, rmax=rmax, dr=dr,
                cfl=number(flat, "cfl", d.cfl, path), tmax=tmax,
                pulse_r0=len("pulse_r0", d.pulse_r0),
                pulse_sigma=len("pulse_sigma", d.pulse_sigma),
                pulse_amplitude=number(flat, "pulse_amplitude", d.pulse_amplitude, path),
                cutoff_start=len("cutoff_start", d.cutoff_start),
-               cutoff_end=len("cutoff_end", d.cutoff_end),
+               cutoff_end=len("cutoff_end", d.cutoff_end), kr_ansatz=String(kr_ansatz),
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
                output_dt=len("output_dt", d.output_dt),
                snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),
