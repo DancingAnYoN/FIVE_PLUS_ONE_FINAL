@@ -1,9 +1,9 @@
 # Compare MMIEF scalar l=0 ringdown estimates with Schwarzschild theory.
 # Run at project root:
-#   julia --project=. scripts/check_qnm_vs_theory.jl results/standard
+#   julia --project=. scripts/check_qnm_vs_theory.jl results/example
 # Or in VS Code Julia REPL:
 #   include("scripts/check_qnm_vs_theory.jl")
-#   qnm_check("results/standard")
+#   qnm_check("results/example")
 #
 # No GLMakie required. Results are exploratory, not a QNM validation.
 
@@ -28,7 +28,7 @@ const SCALAR_L0_GAMMA   = 0.104896
 # Fit five windows at each observer, print the fitted M_f ω_R and M_f γ with
 # their percentage deviation from the reference mode, write qnm_comparison.csv
 # into the run directory, then run the automatic interpretation.
-function qnm_check(run_directory::AbstractString="results/standard")
+function qnm_check(run_directory::AbstractString="results/example")
     run_dir = abspath(run_directory)
     data = MMIEF.load_run(run_dir)
     p = data.settings
@@ -92,6 +92,6 @@ function qnm_check(run_directory::AbstractString="results/standard")
 end
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
-    length(ARGS) <= 1 || error("Usage: julia --project=. scripts/check_qnm_vs_theory.jl [results/standard]")
-    qnm_check(isempty(ARGS) ? "results/standard" : ARGS[1])
+    length(ARGS) <= 1 || error("Usage: julia --project=. scripts/check_qnm_vs_theory.jl [results/example]")
+    qnm_check(isempty(ARGS) ? "results/example" : ARGS[1])
 end

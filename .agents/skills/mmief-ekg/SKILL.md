@@ -6,7 +6,7 @@ description: Work with the Julia MMIEF solver for the coupled spherically symmet
 # MMIEF Einstein–Klein–Gordon workflow
 
 This skill is **project-specific**. At the repository root read `AGENTS.md`,
-`PROJECT_CONTEXT.md` and (when relevant) `EQUATIONS.md` before modifying source.
+`README.md` and (when relevant) `EQUATIONS.md` before modifying source.
 If those files are not available, use the self-contained references below.
 
 ## Choose the reference by task

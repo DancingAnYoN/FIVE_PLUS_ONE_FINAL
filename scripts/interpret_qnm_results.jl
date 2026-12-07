@@ -2,9 +2,9 @@
 # Requires only Printf and TOML, both declared by the MMIEF core project.
 # Run from MMIEF_Modular root:
 #   include("scripts/interpret_qnm_results.jl")
-#   QNMInterpretation.interpret_qnm("results/standard")
+#   QNMInterpretation.interpret_qnm("results/example")
 # Or from PowerShell:
-#   julia --project=. scripts/interpret_qnm_results.jl results/standard
+#   julia --project=. scripts/interpret_qnm_results.jl results/example
 
 module QNMInterpretation
 using Printf
@@ -20,7 +20,7 @@ const THEORY_GAMMA_M   = 0.104896
 # Read a header + numeric-rows CSV into one Dict(column => value) per row.
 # Fails if any `required` column is missing or a cell is not a number.
 function _read_numeric_csv(path::AbstractString, required::Vector{String})
-    isfile(path) || error("Missing file: $path. Run qnm_check(\"results/standard\") first.")
+    isfile(path) || error("Missing file: $path. Run qnm_check(\"results/example\") first.")
     rows = readlines(path)
     isempty(rows) && error("CSV is empty: $path")
     names = String.(strip.(split(strip(rows[1]), ',')))
@@ -88,7 +88,7 @@ end
 _fmt(x;digits=4) = isfinite(x) ? @sprintf("%.*f", digits, x) : "n/a"
 
 """
-    interpret_qnm(run_directory="results/standard"; freq_tolerance_pct=5.0,
+    interpret_qnm(run_directory="results/example"; freq_tolerance_pct=5.0,
                   spread_tolerance_pct=5.0, max_fit_residual=0.20,
                   max_horizon_mass_drift_pct=0.5, min_windows=3)
 
@@ -96,7 +96,7 @@ Interpret *exploratory* MMIEF scalar l=0 fits saved in qnm_comparison.csv.
 Writes qnm_interpretation.md and qnm_interpretation_summary.csv.
 A positive verdict is only preliminary compatibility, never QNM confirmation.
 """
-function interpret_qnm(run_directory::AbstractString="results/standard";
+function interpret_qnm(run_directory::AbstractString="results/example";
                        freq_tolerance_pct::Float64=5.0,
                        spread_tolerance_pct::Float64=5.0,
                        max_fit_residual::Float64=0.20,
@@ -268,6 +268,6 @@ end
 end # module
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
-    length(ARGS) <= 1 || error("Usage: julia --project=. scripts/interpret_qnm_results.jl [results/standard]")
-    QNMInterpretation.interpret_qnm(isempty(ARGS) ? "results/standard" : ARGS[1])
+    length(ARGS) <= 1 || error("Usage: julia --project=. scripts/interpret_qnm_results.jl [results/example]")
+    QNMInterpretation.interpret_qnm(isempty(ARGS) ? "results/example" : ARGS[1])
 end

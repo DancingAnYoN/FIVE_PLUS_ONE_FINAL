@@ -1,7 +1,7 @@
 # Late-time tail plot for a saved run: |φ| against observer time T = t - f on
 # log–log axes at every fixed-areal-radius observer, with a T⁻³ reference line,
 # and the local power index p(T) = -d ln|φ| / d ln T.
-#   julia --project=viz scripts/render_tail.jl results/standard [--show]
+#   julia --project=viz scripts/render_tail.jl results/example [--show]
 # Writes tail_loglog.png into the run directory and prints a short p(T)
 # summary. The run scripts call this with --plot. Reads the saved output only;
 # the solver is not rerun.

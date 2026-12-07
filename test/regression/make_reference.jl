@@ -29,9 +29,8 @@ function write_reference(data, dir)
 end
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
-    solver = isdefined(MMIEF, :run_constraint_solved) ? MMIEF.run_constraint_solved : MMIEF.run_evolution
-    data = solver(MMIEF.Config(; REFERENCE_CONFIG...); verbose=false)
+    data = run_evolution(MMIEF.Config(; REFERENCE_CONFIG...); verbose=false)
     dir = length(ARGS) >= 1 ? ARGS[1] : joinpath(@__DIR__, "reference")
     write_reference(data, dir)
-    println("Wrote ", dir, " with ", nameof(solver))
+    println("Wrote ", dir)
 end

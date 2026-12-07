@@ -1,5 +1,5 @@
 # Print a quick single-mode ringdown fit for every observer of a saved run.
-#   julia --project=. scripts/analyze_waveforms.jl results/standard
+#   julia --project=. scripts/analyze_waveforms.jl results/example
 # Exploratory only; scripts/check_qnm_vs_theory.jl scans several fit windows.
 using MMIEF
 using Printf

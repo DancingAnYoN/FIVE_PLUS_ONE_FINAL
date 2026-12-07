@@ -1,7 +1,7 @@
 # Plot observer waveforms together with the ringdown fits saved by
 # scripts/check_qnm_vs_theory.jl (qnm_comparison.csv), and compare the fitted
 # frequencies with the scalar l = 0 Schwarzschild mode.
-#   julia --project=viz scripts/render_qnm_visualization.jl results/standard [--show]
+#   julia --project=viz scripts/render_qnm_visualization.jl results/example [--show]
 # Writes qnm_overview.png and qnm_fit_J<J>.png into the run directory.
 # Standalone: reads the CSV/TOML files directly and does not load MMIEF.
 using Printf

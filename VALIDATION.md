@@ -1,39 +1,67 @@
-# Refactor validation and scientific limitations
+# Validation status and scientific limitations
 
-## Software validation checklist
+The software checks below pass; the physics acceptance checks of Section 3 are
+not done. Passing tests show that the code does what it is written to do, not
+that its QNM or tail results are physically converged.
 
-1. `Pkg.test()` — core unit, integration, and regression tests.
-2. `julia --project=. scripts/run_simulation.jl --smoke --vacuum`
-   — `f` and `fdot` identically zero; horizon mass exactly `M0`.
-3. `julia --project=. scripts/run_simulation.jl --smoke`
-   — all finite; versioned CSV+TOML output created.
-4. `julia --project=viz test/visual_smoke.jl`
-   — PNG and MP4 created after reading saved data.
-5. Compare `--quick` waveforms/constraint norms against the old monolithic
-   implementation at **identical** time steps and parameters.
+## 1. Software checks
 
-## Previous defects and how this refactor guards against them
+1. `julia --project=. -e "using Pkg; Pkg.test()"`: unit, integration and
+   regression tests, including a comparison with stored reference output
+   (`test/regression/reference/`).
+2. `julia --project=. scripts/run.jl test/ci_run.toml`: end-to-end run from a
+   parameter file; all values finite, versioned CSV and TOML written.
+3. A vacuum run (`pulse_amplitude = 0`): `f` and `ḟ` identically zero,
+   horizon mass exactly `M0`.
+4. `julia --project=viz test/visual_smoke.jl`: PNG and MP4 rendered from
+   saved data (needs OpenGL; not run in CI).
 
-- Invalid GLMakie UUID -> exact registry UUID in `viz/Project.toml`.
-- `2f2` interpreted as a Float32 literal -> generic RK4 uses `2*f2`.
-- World-age failure after `include` inside main -> packages loaded at top level.
-- Fixed-J observer leaving grid -> explicit guard with diagnostic geometry.
-- Unphysical horizon growth -> fail-fast budget diagnostic in Evolution.
-- Solver and visualization coupling -> separate optional visualization project.
-- Data not reusable -> versioned portable CSV and TOML, `load_run`.
+CI runs 1 and 2 on Julia 1.12, Linux and Windows.
 
-## Scientific caveats
+## 2. Earlier defects and their guards
 
-The solver is a **partially constrained** MMIEF implementation. `A` comes from
-momentum constraint and `a` is projected onto Hamiltonian constraint after RK
-stages. Schwarzschild residual subtraction is a well-balancing modification.
-This should be validated separately from unprojected ADM evolution. Boundary
-stencils and constraint projection may limit the global order of accuracy;
-interior fourth-order derivative and RK4 unit tests do not prove overall
-fourth-order PDE convergence. The outgoing boundary is approximate and will
-produce reflections. The scalar fit routines are exploratory. Validate mass,
-constraint behavior, radius-dependent waveforms, resolution convergence and
-outer-boundary dependence before interpreting quasinormal ringing and tails.
+- Invalid GLMakie UUID: exact registry UUID in `viz/Project.toml`.
+- `2f2` read as a Float32 literal: RK4 sums use `2*f2`.
+- World-age failure after `include` inside `main`: modules load at top level.
+- Fixed-J observer leaving the grid: explicit error with the geometry.
+- Unphysical horizon growth: fail-fast mass-budget check in `run_evolution`.
+- Solver and visualization coupling: GLMakie only in the `viz/` environment.
+- Data not reusable: versioned portable CSV and TOML, `load_run`.
+- Typos in run parameters: unknown keys in the parameter file are errors.
 
-Julia runtime and GLMakie were unavailable to the build environment; **all
-runtime tests must be executed on the user's installation**.
+## 3. Physics validation ladder
+
+1. **Vacuum:** `MMIEF.vacuum_rhs()` near machine zero; long vacuum runs stay
+   static.
+2. **Constraints:** compare the Hamiltonian residual, horizon residual and
+   scalar reduction constraint `Φ - ∂_r φ` across resolutions.
+3. **Convergence:** run `dr = 0.5, 0.25, 0.125` on the same domain and Courant
+   number; check fourth-order convergence in the smooth interior, not only
+   small constraints in one run. Boundary stencils and the constraint solve
+   may lower the global order; KO dissipation and well-balancing are numerical
+   choices that must not change the converged result.
+4. **Outer boundary:** repeat with larger `rmax` to find when reflections
+   appear; with `rmax = "auto"` none can reach an observer before `t_max`.
+5. **Fixed background:** check scalar evolution against the analytic
+   Schwarzschild potential with the same analysis pipeline.
+6. **Ringdown:** the scalar spherical `l = 0` fundamental mode is
+   `M_f ω = 0.110455 - 0.104896 i` with `exp(-iωT)`: period about 56.9 M_f,
+   e-folding time about 9.53 M_f, so the signal drops about 390× per period
+   and few cycles are visible. Judge a fit by its stability across windows,
+   observers and resolutions.
+7. **Tail:** the generic fixed-radius scalar tail for compact data is
+   `φ ~ T^-3`; window, radius and domain size matter. Inspect the local power
+   index `-d ln|φ| / d ln T` and its drift.
+
+Propagation between observers: at `f = 0` the MMIEF outgoing travel time is
+`ΔT = Δr + 4M ln[(r2 - 2M)/(r1 - 2M)]`, not the Schwarzschild tortoise delay
+with coefficient `2M` (`mmief_outgoing_delay`).
+
+## 4. Known results so far
+
+An earlier exploratory QNM fit reported median frequency deviations of about
+15% at `J = 10 M0` and 18% at `J = 30 M0`, and damping deviations of about
+53% and 61%, varying strongly with the window. This is an inconclusive
+extraction, not a measured error. Risks: few visible cycles, contamination of
+the ringdown window by the prompt response or the tail, search-grid edges,
+resolution, outer boundary and observer interpolation.

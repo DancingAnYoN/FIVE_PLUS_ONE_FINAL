@@ -1,6 +1,6 @@
 # Plot the full stored waveform history at every fixed-areal-radius observer
 # in observers.csv (raw, log10, absolute, running envelope).
-#   julia --project=viz scripts/render_observer_history.jl results/standard [--show]
+#   julia --project=viz scripts/render_observer_history.jl results/example [--show]
 # Writes observer_history_J<J1>_J<J2>....png into the run directory, e.g.
 # observer_history_J10_J30_J50.png for the default observers. Standalone:
 # reads the CSV directly and does not load MMIEF.

@@ -1,7 +1,7 @@
 # Render the six-panel diagnostics dashboard (PNG, optionally MP4) from a
 # saved run directory.
 # Requires visualization environment; see README.
-#   julia --project=viz scripts/render_dashboard.jl results/quick
+#   julia --project=viz scripts/render_dashboard.jl results/example
 # Reads the saved CSV/TOML output only; the solver is not rerun.
 import MMIEF
 include(joinpath(@__DIR__,"..","viz","Visualization.jl"))
