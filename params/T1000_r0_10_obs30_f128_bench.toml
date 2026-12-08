@@ -1,0 +1,25 @@
+# Timing benchmark for the Float128 rerun: same grid as the dr = 0.125 run
+# (rmax 1040), evolved only to t = 20 M0.
+[output]
+name = "T1000_r0_10_obs30_f128_bench"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 1040.0
+
+[time]
+tmax = 20.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float128"

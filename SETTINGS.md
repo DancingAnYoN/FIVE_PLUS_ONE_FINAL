@@ -40,6 +40,7 @@ With `M0 = 1` (the default) the numbers are used as written.
 | | `r` | none | fixed grid coordinates r_obs, one number or a list; output `phi_r<r>.csv` |
 | `[numerics]` | `ko_strength` | 0.025 | Kreiss–Oliger dissipation strength σ_KO (not scaled) |
 | | `profile_stride` | `"auto"` | snapshots keep every n-th grid point, an integer or `"auto"` |
+| | `precision` | `"Float64"` | float type of the evolution: `"Float64"` or `"Float128"` (IEEE quad via Quadmath.jl, ~10⁻³⁴ round-off, roughly 50–100× slower). Output files are always written in Float64. |
 
 The initial pulse is
 

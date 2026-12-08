@@ -8,7 +8,7 @@
 # function (Misner–Sharp or other) is used.
 module Constraints
 using ..Types: Config, IA, IB, IPHI, IPI
-using ..Geometry: KAPPA, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime
+using ..Geometry: kappa, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime
 using ..FiniteDifferences: deriv4!
 export a_rhs, split_dB!, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
 """
@@ -18,7 +18,7 @@ A = B + J ∂_r B - κJΦΠ/(n a). Because A is built from the same discrete ∂
 (`dB`) used elsewhere, the discrete momentum residual is zero by construction.
 """
 function reconstruct_A!(A,u,J,dB,n::Int)
-    c = KAPPA/n
+    c = kappa(eltype(A))/n
     @inbounds for i in eachindex(J)
         A[i] = u[i,IB] + J[i]*dB[i] -
                c*J[i]*u[i,IPHI]*u[i,IPI]/u[i,IA]
@@ -33,7 +33,7 @@ projection below integrates the constraint with radial RK4 steps, so this
 residual is not zero by construction.
 """
 @inline function hamiltonian_residual(J,a,ap,B,A,Phi,Pi,n::Int)
-    return ap+(n-1)*(a^3-a)/(2J)+(a^3*J/2)*B*(2*A+(n-1)*B)-KAPPA/(2n)*J*a*(Phi^2+Pi^2)
+    return ap+(n-1)*(a^3-a)/(2J)+(a^3*J/2)*B*(2*A+(n-1)*B)-kappa(typeof(a))/(2n)*J*a*(Phi^2+Pi^2)
 end
 """
     split_dB!(dB, tmp, B, r, f, p) -> dB
@@ -45,8 +45,8 @@ is steep near the horizon and the plain fourth-order stencil is off by ~1e-3
 at dr = 0.25; the split form is exact for the vacuum part. The Hamiltonian
 projection and the momentum constraint use the same ∂_r B. `tmp` is scratch.
 """
-function split_dB!(dB::AbstractVector{Float64}, tmp::AbstractVector{Float64},
-                   B::AbstractVector{Float64}, r::Vector{Float64}, f::Float64, p::Config)
+function split_dB!(dB::AbstractVector, tmp::AbstractVector,
+                   B::AbstractVector, r::AbstractVector, f::Real, p::Config)
     D = p.dimension
     @inbounds for i in eachindex(r)
         tmp[i] = B[i] - tangherlini_fields(r[i]+f, p.M0, D).B
@@ -67,10 +67,11 @@ A = B + J∂_rB - κJΦΠ/(n a) from the momentum constraint substituted:
     ∂_r a = -(n-1)(a³-a)/(2J) - (a³J/2) B[(n+1)B + 2J ∂_rB]
             + (κ/n) a² J² B ΦΠ + (κ/(2n)) a J (Φ² + Π²).
 """
-@inline function a_rhs(J::Float64, a::Float64, B::Float64, dB::Float64,
-                       Phi::Float64, Pi::Float64, n::Int)
+@inline function a_rhs(J::Real, a::T, B::Real, dB::Real,
+                       Phi::Real, Pi::Real, n::Int) where {T<:AbstractFloat}
+    kap = kappa(T)
     return -(n-1)*(a^3-a)/(2J) - (a^3*J/2)*B*((n+1)*B + 2*J*dB) +
-           KAPPA/n*a^2*J^2*B*Phi*Pi + KAPPA/(2n)*a*J*(Phi^2+Pi^2)
+           kap/n*a^2*J^2*B*Phi*Pi + kap/(2n)*a*J*(Phi^2+Pi^2)
 end
 
 # Fourth-order midpoint value between rows j and j+1: centred four-point
@@ -92,9 +93,9 @@ the apparent horizon, where aJB = 1 fixes a_h = 1/(J_h B_h).
 `dB` must be the discrete ∂_r B of the current B (`split_dB!`, the same array
 the momentum constraint uses for A). Only column `a` is overwritten; B, Φ, Π are inputs.
 """
-function project_hamiltonian!(u::Matrix{Float64}, f::Float64,
-                              p::Config, r::Vector{Float64},
-                              dB::Vector{Float64}=split_dB!(zeros(length(r)), zeros(length(r)), u[:,IB], r, f, p))
+function project_hamiltonian!(u::AbstractMatrix{T}, f::Real,
+                              p::Config, r::AbstractVector,
+                              dB::AbstractVector=split_dB!(zeros(T,length(r)), zeros(T,length(r)), u[:,IB], r, f, p)) where {T}
     u[1,IA] = 1/((r[1]+f)*u[1,IB])            # horizon: aJB = 1
     integrate_a!(u, f, p, r, dB, 1, length(r))
     return nothing
@@ -112,18 +113,18 @@ The horizon interval is where the D = 6 vacuum B is steepest.
 Row i depends on B, Φ, Π up to row i+1 (midpoint stencil), so a restart from a
 stored a reproduces a full sweep exactly.
 """
-function integrate_a!(u::Matrix{Float64}, f::Float64, p::Config,
-                      r::Vector{Float64}, dB::AbstractVector{Float64}, i0::Int, i1::Int)
+function integrate_a!(u::AbstractMatrix{T}, f::Real, p::Config,
+                      r::AbstractVector, dB::AbstractVector, i0::Int, i1::Int) where {T}
     n=length(r)
     ns=nsph(p)         # sphere dimension D - 2
-    h=p.dr             # radial step; dJ = dr because J = r + f
+    h=T(p.dr)          # radial step; dJ = dr because J = r + f
     D=p.dimension
     B=view(u,:,IB); P=view(u,:,IPHI); Q=view(u,:,IPI)
     # Rows read by the midpoint stencils of intervals i0..i1-1.
     lo = i0 == 1 ? 1 : i0-1
     hi = i1 == n ? n : min(n, max(i1+1, 4))
     i1 == n && (lo = min(lo, n-3))
-    rB=zeros(n); rdB=zeros(n)
+    rB=zeros(T,n); rdB=zeros(T,n)
     @inbounds for i in lo:hi
         J=r[i]+f
         rB[i]=B[i]-tangherlini_fields(J,p.M0,D).B

@@ -51,3 +51,4 @@ r = [30.0]                # fixed grid coordinates r where phi(t, r) is recorded
 [numerics]
 ko_strength = 0.025       # Kreiss-Oliger dissipation, 0 to 0.15 (default 0.025)
 profile_stride = "auto"   # snapshots keep every n-th grid point; "auto" = about 1000 points (default "auto")
+precision = "Float64"     # "Float64" or "Float128" (quad: round-off ~1e-34, much slower) (default "Float64")

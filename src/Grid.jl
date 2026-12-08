@@ -4,12 +4,18 @@
 # rigidly outward as the black hole grows.
 module Grid
 using ..Types: Config
-export check_config, radial_grid
+using Quadmath: Float128
+export check_config, radial_grid, float_type
+
+"""Floating-point type of the evolution named by `p.precision`."""
+float_type(p::Config) = p.precision == "Float128" ? Float128 : Float64
 
 """Validate a `Config` before a grid is built; throws on the first violated assumption."""
 function check_config(p::Config)
     rh = 2*p.M0
     p.dimension >= 4 || error("dimension (spacetime dimension D) must be an integer >= 4")
+    p.precision in ("Float64", "Float128") ||
+        error("precision must be \"Float64\" or \"Float128\", got \"$(p.precision)\"")
     p.M0 > 0 || error("M0 must be positive")
     # Enough points for the 5-point stencils and the 7-point KO filter.
     p.dr > 0 && p.rmax > rh + 12*p.dr || error("Invalid radial grid")
@@ -35,12 +41,12 @@ function check_config(p::Config)
     p.profile_stride >= 1 || error("profile_stride must be positive")
 end
 
-"""Return the grid coordinates r_1 = 2*M0, ..., r_N = rmax after validating `p`."""
-function radial_grid(p::Config)
+"""Return the grid coordinates r_1 = 2*M0, ..., r_N = rmax, in type T, after validating `p`."""
+function radial_grid(p::Config, ::Type{T}=Float64) where {T<:AbstractFloat}
     check_config(p)
     # check_config guarantees (rmax - 2M0)/dr is an integer up to 1e-8; round,
     # not floor, so rounding error (e.g. dr = 0.35) cannot drop the last point.
     N = round(Int, (p.rmax - 2*p.M0) / p.dr) + 1
-    return [2*p.M0 + (i - 1) * p.dr for i in 1:N]
+    return [2*T(p.M0) + (i - 1) * T(p.dr) for i in 1:N]
 end
 end # module Grid

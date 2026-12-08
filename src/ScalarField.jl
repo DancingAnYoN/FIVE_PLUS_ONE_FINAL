@@ -12,13 +12,13 @@ vanishes identically near the horizon; χ is C∞ but not analytic, so it must
 sit where the Gaussian is negligible (`warn_cutoff`).
 At t = 0, f = 0 and the grid coordinate r equals the areal radius J.
 """
-function gaussian(r::Float64, p::Config)
+function gaussian(r::Real, p::Config)
     q = (r - p.pulse_r0) / p.pulse_sigma
     g = p.pulse_amplitude * exp(-q*q)
     gp = -2*q/p.pulse_sigma * g
     p.cutoff || return g, gp
     if r <= p.cutoff_start
-        return 0.0, 0.0
+        return zero(g), zero(g)
     elseif r >= p.cutoff_end
         return g, gp
     end

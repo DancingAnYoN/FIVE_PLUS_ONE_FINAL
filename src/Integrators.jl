@@ -8,14 +8,14 @@ The physics RHS is supplied as a callback `rhs!(du,u,f)::Float64`.
 An optional projection callback modifies stage states in place.
 This integrator has no dependence on Einstein equations or GLMakie.
 """
-struct RK4Workspace
-    k1::Matrix{Float64}
-    k2::Matrix{Float64}
-    k3::Matrix{Float64}
-    k4::Matrix{Float64}
-    stage::Matrix{Float64}    # scratch state U_n + c dt k for stages 2-4
+struct RK4Workspace{M<:AbstractMatrix}
+    k1::M
+    k2::M
+    k3::M
+    k4::M
+    stage::M    # scratch state U_n + c dt k for stages 2-4
 end
-RK4Workspace(u::Matrix{Float64}) =
+RK4Workspace(u::AbstractMatrix) =
     RK4Workspace(similar(u),similar(u),similar(u),similar(u),similar(u))
 
 """
@@ -32,7 +32,7 @@ Stage 1 uses `u` as given (already projected at the end of the previous step).
 `residual = preprojection(u, f_new)` is evaluated on the raw update before the
 final projection, so it measures how far one unprojected step drifts.
 """
-function rk4_step!(u::Matrix{Float64}, f::Float64, dt::Float64,
+function rk4_step!(u::AbstractMatrix, f::Real, dt::Real,
                    w::RK4Workspace;
                    rhs!, project! = (state,shift)->nothing,
                    preprojection = (state,shift)->0.0)

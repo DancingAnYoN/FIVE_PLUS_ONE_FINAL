@@ -2,7 +2,7 @@
 #
 # Evolved: B, Φ, Π, φ (columns of u) and the horizon shift f(t).
 # Solved, not evolved, at every RK4 stage:
-#   a  from the Hamiltonian constraint (Misner–Sharp mass, Constraints.jl),
+#   a  from the Hamiltonian constraint (radial ODE for a, Constraints.jl),
 #   A  from the momentum constraint (inside the RHS),
 #   ḟ  from horizon locking (Geometry.fdot_horizon).
 # Column a is kept in u as storage for the solved value: its RHS is zero and
@@ -11,7 +11,7 @@ module Evolution
 
 using Printf
 using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
-using ..Grid: radial_grid
+using ..Grid: radial_grid, float_type
 using ..FiniteDifferences: deriv4!, ko6!
 using ..Geometry: tangherlini_fields, fdot_horizon, nsph
 using ..Constraints: integrate_a!, reconstruct_A!, split_dB!
@@ -28,25 +28,25 @@ export run_evolution, project_constraints!, rhs!, Workspace, vacuum_rhs
 
 # Preallocated arrays for one RHS evaluation (no allocations in the hot loop).
 # A "d" prefix means ∂_r of the named quantity.
-mutable struct Workspace
-    r::Vector{Float64}          # grid coordinates
-    J::Vector{Float64}          # areal radius r + f
-    A::Vector{Float64}          # K^r_r from the momentum constraint
-    beta::Vector{Float64}       # shift β
-    dB::Vector{Float64}         # ∂_r B (split: analytic Tangherlini part + FD remainder)
-    dPhi::Vector{Float64}       # ∂_r Φ
-    dBeta::Vector{Float64}      # ∂_r β
-    dFFlux::Vector{Float64}     # ∂_r[βΦ + (1-β)Π]
-    dPFlux::Vector{Float64}     # ∂_r[Jⁿ(βΠ + (1-β)Φ)], n = D-2
-    fFlux::Vector{Float64}      # βΦ + (1-β)Π  (= ∂_t φ)
-    pFlux::Vector{Float64}      # Jⁿ(βΠ + (1-β)Φ)
-    vacuum_B_rhs::Vector{Float64}  # discrete Tangherlini ∂_t B (well-balancing)
-    tmp::Vector{Float64}        # scratch
+mutable struct Workspace{T<:AbstractFloat}
+    r::Vector{T}          # grid coordinates
+    J::Vector{T}          # areal radius r + f
+    A::Vector{T}          # K^r_r from the momentum constraint
+    beta::Vector{T}       # shift β
+    dB::Vector{T}         # ∂_r B (split: analytic Tangherlini part + FD remainder)
+    dPhi::Vector{T}       # ∂_r Φ
+    dBeta::Vector{T}      # ∂_r β
+    dFFlux::Vector{T}     # ∂_r[βΦ + (1-β)Π]
+    dPFlux::Vector{T}     # ∂_r[Jⁿ(βΠ + (1-β)Φ)], n = D-2
+    fFlux::Vector{T}      # βΦ + (1-β)Π  (= ∂_t φ)
+    pFlux::Vector{T}      # Jⁿ(βΠ + (1-β)Φ)
+    vacuum_B_rhs::Vector{T}  # discrete Tangherlini ∂_t B (well-balancing)
+    tmp::Vector{T}        # scratch
 end
 
-function Workspace(r::Vector{Float64})
-    arrays = [zeros(length(r)) for _ in 1:12]
-    return Workspace(r, arrays...)
+function Workspace(r::Vector{T}) where {T<:AbstractFloat}
+    arrays = [zeros(T,length(r)) for _ in 1:12]
+    return Workspace{T}(r, arrays...)
 end
 
 """Solve the Hamiltonian and momentum constraints at a time slice/RK4 stage.
@@ -61,31 +61,32 @@ boundary inconsistency present in a single pass.
 This operation changes `a` and the *outermost* `Pi`, but does not change
 `B`, `Phi`, `phi`, or the horizon shift `f`.
 """
-function project_constraints!(u::Matrix{Float64}, f::Float64,
-                              p::Config, r::Vector{Float64})
+function project_constraints!(u::AbstractMatrix{T}, f::Real,
+                              p::Config, r::AbstractVector) where {T<:AbstractFloat}
     J_h = r[1] + f
     (isfinite(J_h) && J_h > 0 && u[1,IB] > 0) ||
         error("Invalid horizon: J_h must be positive and B_h must be positive")
     n = length(r)
-    last_a = NaN
-    last_pi = NaN
+    last_a = T(NaN)
+    last_pi = T(NaN)
     converged = false
+    tol = 2e-12*(eps(T)/eps(Float64))   # 2e-12 in Float64, scaled with eps
     # The two projections are coupled: the outer Π enters the a integration
     # (and hence a at r_max), and a at r_max enters the outer scalar condition.
     # Alternate them until the outer values stop changing. Only a on the last
     # two rows depends on the outer Π, so the sweep up to row n-2 is done once
     # and each iteration redoes the last two intervals from the stored a.
-    dB = split_dB!(zeros(n), zeros(n), u[:,IB], r, f, p)   # B is not changed by the projection
+    dB = split_dB!(zeros(T,n), zeros(T,n), u[:,IB], r, f, p)   # B is not changed by the projection
     u[1,IA] = 1/(J_h*u[1,IB])               # horizon: aJB = 1
     integrate_a!(u, f, p, r, dB, 1, n-2)
-    for _ in 1:12
+    for _ in 1:40
         integrate_a!(u, f, p, r, dB, n-2, n)
         outer_projection!(u, f, p, r)
         a = u[end,IA]
         pi = u[end,IPI]
         if isfinite(last_a) &&
-           abs(a-last_a) <= 2e-12*max(1.0,abs(a)) &&
-           abs(pi-last_pi) <= 2e-12*max(1.0,abs(pi))
+           abs(a-last_a) <= tol*max(one(T),abs(a)) &&
+           abs(pi-last_pi) <= tol*max(one(T),abs(pi))
             # The next Hamiltonian pass changes only floating point noise.
             integrate_a!(u, f, p, r, dB, n-2, n)
             converged = true
@@ -95,7 +96,7 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
     end
     converged || error("Outer Sommerfeld/Hamiltonian projection did not converge")
     horizon_error = u[1,IA]*J_h*u[1,IB] - 1
-    abs(horizon_error) < 1e-10 ||
+    abs(horizon_error) < 1e-10*(eps(T)/eps(Float64)) ||
         error("Horizon boundary value and a*J*B=1 inconsistent: $horizon_error")
     return nothing
 end
@@ -109,8 +110,8 @@ momentum constraint, not evolved. `f` uses horizon locking.
 The subtracted stationary Schwarzschild–Tangherlini B residual is a discrete
 well-balancing correction, *not* an additional field equation.
 """
-function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
-              p::Config,w::Workspace; well_balance::Bool=true)
+function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
+              p::Config,w::Workspace{T}; well_balance::Bool=true) where {T}
     n = length(w.r)
     ns = nsph(p)       # sphere dimension D - 2
     @views begin
@@ -152,7 +153,7 @@ function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
         ko6!(du,u,p.dr,p.ko_strength)
         outer_rhs!(du,u,w.J,w.beta,fd,w.dB,w.dPhi,w.dBeta,ns)
         # `a` is *always* constrained: no independent gravitational update.
-        du[:,IA] .= 0.0
+        du[:,IA] .= 0
         if well_balance
             @inbounds for i in 1:n
                 du[i,IB] -= w.vacuum_B_rhs[i]
@@ -164,8 +165,8 @@ end
 
 # Exact Schwarzschild–Tangherlini data (a, B) with horizon radius 2*M0 in D
 # dimensions on the grid r; other columns zero.
-function vacuum_state(r::Vector{Float64}, M0::Float64, D::Int)
-    u=zeros(length(r),5)
+function vacuum_state(r::AbstractVector{T}, M0::Real, D::Int) where {T}
+    u=zeros(T,length(r),5)
     for i in eachindex(r)
         s=tangherlini_fields(r[i],M0,D)
         u[i,IA]=s.a
@@ -178,8 +179,8 @@ end
 function set_vacuum_balance!(p::Config,w::Workspace)
     u=vacuum_state(w.r,p.M0,p.dimension)
     du=similar(u)
-    project_constraints!(u,0.0,p,w.r)
-    rhs!(du,u,0.0,p,w;well_balance=false)
+    project_constraints!(u,0,p,w.r)
+    rhs!(du,u,zero(eltype(u)),p,w;well_balance=false)
     @views w.vacuum_B_rhs .= du[:,IB]
     return nothing
 end
@@ -189,15 +190,17 @@ Vacuum check of the RHS: returns `(maximum_rhs, fdot, horizon_error)` for
 exact Schwarzschild–Tangherlini data in `dimension` D. Well-balancing is on, so a near-zero `maximum_rhs`
 checks the implementation, not the truncation error.
 """
-function vacuum_rhs(;dr::Float64=0.5, rmax::Float64=70.0, dimension::Int=6)
-    p=Config(dimension=dimension,dr=dr,rmax=rmax,tmax=1.0,pulse_amplitude=0.0)
-    r=radial_grid(p)
+function vacuum_rhs(;dr::Float64=0.5, rmax::Float64=70.0, dimension::Int=6,
+                   precision::String="Float64")
+    p=Config(dimension=dimension,dr=dr,rmax=rmax,tmax=1.0,pulse_amplitude=0.0,
+             precision=precision)
+    r=radial_grid(p,float_type(p))
     u=vacuum_state(r,p.M0,p.dimension)
     w=Workspace(r)
     set_vacuum_balance!(p,w)
-    project_constraints!(u,0.0,p,r)
+    project_constraints!(u,0,p,r)
     du=similar(u)
-    fd=rhs!(du,u,0.0,p,w)
+    fd=rhs!(du,u,zero(eltype(u)),p,w)
     return (maximum_rhs=maximum(abs,du),fdot=fd,
             horizon_error=u[1,IA]*r[1]*u[1,IB]-1)
 end
@@ -212,8 +215,9 @@ from the momentum constraint at RHS evaluation.
 Returns a `RunData`; save it with `save_run`.
 """
 function run_evolution(p::Config;verbose::Bool=true)
-    r,u=initial_data(p)
-    f=0.0
+    T=float_type(p)
+    r,u=initial_data(p,T)
+    f=zero(T)
     project_constraints!(u,f,p,r)
     w=Workspace(r)
     set_vacuum_balance!(p,w)
@@ -223,14 +227,14 @@ function run_evolution(p::Config;verbose::Bool=true)
     project! = (x,shift)->project_constraints!(x,shift,p,r)
     prior_residual = (x,shift)->x[1,IA]*(r[1]+shift)*x[1,IB]-1
     diag0=diagnostics(u,f,r,p)
-    data=RunData(p,r,u)
-    store_sample!(data,0.0,u,f)
+    data=RunData(p,Float64.(r),Float64.(u))
+    store_sample!(data,0.0,u,f;r=r)
     store_frame!(data,0.0,u,f)
     if verbose
-        @printf("MMIEF (D=%d): N=%d dr=%g tmax=%g | H_L2=%.3e\n",
-                p.dimension,length(r),p.dr,p.tmax,diag0.ham_l2)
+        @printf("MMIEF (D=%d, %s): N=%d dr=%g tmax=%g | H_L2=%.3e\n",
+                p.dimension,string(T),length(r),p.dr,p.tmax,Float64(diag0.ham_l2))
     end
-    t=0.0; step=0
+    t=zero(T); step=0
     next_sample=p.output_dt
     next_frame=p.snapshot_dt
     next_report=25*p.M0
@@ -238,7 +242,7 @@ function run_evolution(p::Config;verbose::Bool=true)
         # Time step from the largest coordinate speed: scalar speeds -1 and
         # 1-2β, plus the shift β that advects B.
         fd=fdot_horizon(u,f,p)
-        vmax=1.0
+        vmax=one(T)
         @inbounds for i in eachindex(r)
             q=u[i,IA]*(r[i]+f)*u[i,IB]
             den=1+q
@@ -246,7 +250,7 @@ function run_evolution(p::Config;verbose::Bool=true)
             beta=(fd+q)/den
             vmax=max(vmax,abs(1-2*beta),abs(beta))
         end
-        dt=cfl_dt(p.dr,p.cfl,vmax,p.tmax-t)
+        dt=cfl_dt(T(p.dr),T(p.cfl),vmax,T(p.tmax)-t)
         f,preproj=rk4_step!(u,f,dt,rk;rhs! = eval_rhs!,
                             project! = project!, preprojection=prior_residual)
         t+=dt; step+=1
@@ -260,7 +264,7 @@ function run_evolution(p::Config;verbose::Bool=true)
             end
         end
         if t+1e-10>=next_sample || t>=p.tmax-1e-12
-            store_sample!(data,t,u,f,preproj)
+            store_sample!(data,t,u,f,preproj;r=r)
             next_sample+=p.output_dt
         end
         if t+1e-10>=next_frame || t>=p.tmax-1e-12
@@ -270,11 +274,12 @@ function run_evolution(p::Config;verbose::Bool=true)
         if verbose && (t+1e-10>=next_report || t>=p.tmax-1e-12)
             d=diagnostics(u,f,r,p)
             @printf("t/M0=%7.2f Mh=%1.9g f=%9.3e H_L2=%9.2e horizon=%9.2e\n",
-                    t/p.M0,d.M_h,f,d.ham_l2,d.horizon_error)
+                    Float64(t/p.M0),Float64(d.M_h),Float64(f),Float64(d.ham_l2),
+                    Float64(d.horizon_error))
             next_report+=25*p.M0
         end
     end
-    data.final_state=copy(u)
+    data.final_state=Float64.(u)
     return data
 end
 

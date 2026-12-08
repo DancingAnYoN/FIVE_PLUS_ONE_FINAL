@@ -16,7 +16,7 @@ follows from the Sommerfeld condition (∂_t + c ∂_r)(J^{n/2}φ) = 0 with outg
 speed c = 1 - 2β and n = D - 2, which gives
 (1-β)(Π + Φ) + (n/2)(1 - 2β + ḟ) φ/J = 0. Only Π at the last grid point is changed.
 """
-function outer_projection!(u::Matrix{Float64}, f::Float64, p::Config, r::Vector{Float64})
+function outer_projection!(u::AbstractMatrix, f::Real, p::Config, r::AbstractVector)
     i = length(r)
     fd = fdot_horizon(u,f,p)
     q = u[i,IA]*(r[i]+f)*u[i,IB]

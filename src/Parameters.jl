@@ -20,7 +20,7 @@ const SECTIONS = Dict(
     "grid"         => ("dr", "rmax"),
     "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
     "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
-    "numerics"     => ("ko_strength", "profile_stride"),
+    "numerics"     => ("ko_strength", "profile_stride", "precision"),
 )
 
 # rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J, r),
@@ -107,6 +107,8 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     cutoff isa Bool || error("$path: \"cutoff\" must be true or false")
     kr_ansatz = get(flat, "kr_ansatz", d.kr_ansatz)
     kr_ansatz isa AbstractString || error("$path: \"kr_ansatz\" must be a string")
+    precision = get(flat, "precision", d.precision)
+    precision isa AbstractString || error("$path: \"precision\" must be \"Float64\" or \"Float128\"")
     p = Config(dimension=Int(dimension), M0=M0, rmax=rmax, dr=dr,
                cfl=number(flat, "cfl", d.cfl, path), tmax=tmax,
                pulse_r0=len("pulse_r0", d.pulse_r0),
@@ -114,7 +116,7 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                pulse_amplitude=number(flat, "pulse_amplitude", d.pulse_amplitude, path),
                cutoff_start=len("cutoff_start", d.cutoff_start),
                cutoff_end=len("cutoff_end", d.cutoff_end), cutoff=cutoff,
-               kr_ansatz=String(kr_ansatz),
+               kr_ansatz=String(kr_ansatz), precision=String(precision),
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
                output_dt=len("output_dt", d.output_dt),
                snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),

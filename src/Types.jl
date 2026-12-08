@@ -29,6 +29,10 @@ Base.@kwdef struct Config
     # of fortran_three_plus_one (see InitialData.jl and EQUATIONS.md).
     kr_ansatz::String = "marsa_choptuik"
     ko_strength::Float64 = 0.025   # Kreiss–Oliger dissipation coefficient σ_KO
+    # Floating-point type of the evolution: "Float64" or "Float128" (IEEE
+    # binary128 via Quadmath.jl, software arithmetic, ~50-100x slower).
+    # Output files are always written in Float64.
+    precision::String = "Float64"
     output_dt::Float64 = 0.5       # cadence of diagnostics and observer samples
     snapshot_dt::Float64 = 2.0     # cadence of radial profile snapshots
     profile_stride::Int = 4        # snapshots keep every profile_stride-th grid point

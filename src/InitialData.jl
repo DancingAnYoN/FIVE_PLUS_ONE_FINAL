@@ -3,8 +3,8 @@
 # at t = 0 with f(0) = 0 (so J = r).
 module InitialData
 using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
-using ..Grid: radial_grid
-using ..Geometry: KAPPA, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime, local_tangherlini_Krr
+using ..Grid: radial_grid, float_type
+using ..Geometry: kappa, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime, local_tangherlini_Krr
 using ..ScalarField: gaussian
 export initial_data
 """
@@ -31,7 +31,7 @@ function initial_Krr(r, a, B, Phi, Pi, ansatz::String, D::Int)
     n = D - 2
     if ansatz == "fortran"
         q = 1 + a*r*B
-        return ((n-1)*(2 - q - a^2/q)*(q+1)/(2r) + KAPPA/(2n)*r*(Phi^2 + Pi^2))/(q*a)
+        return ((n-1)*(2 - q - a^2/q)*(q+1)/(2r) + kappa(typeof(q))/(2n)*r*(Phi^2 + Pi^2))/(q*a)
     end
     return local_tangherlini_Krr(r, a, D)
 end
@@ -43,7 +43,8 @@ the Tangherlini slice with horizon radius 2M0, with K^r_r from `initial_Krr`
 constraint ∂_r B. Evolving only differences exactly preserves the vacuum
 background. Ingoing scalar data use ∂t(J^{n/2} φ)=∂r(J^{n/2} φ), f(0)=ḟ(0)=0.
 """
-function initial_ode(r::Float64, da::Float64, dB::Float64, p::Config)
+function initial_ode(r::T, da::T, dB::T, p::Config) where {T<:AbstractFloat}
+    KAPPA = kappa(T)
     D = p.dimension
     n = nsph(p)
     s = tangherlini_fields(r,p.M0,D)
@@ -73,17 +74,17 @@ a_h = √2, B_h = 1/(√2 r_h) and aJB = 1 there (the scalar field vanishes at
 the horizon). For a vacuum run (ε = 0) the slice is exactly
 Schwarzschild–Tangherlini.
 """
-function initial_data(p::Config)
+function initial_data(p::Config, ::Type{T}=float_type(p)) where {T<:AbstractFloat}
     D = p.dimension
     n = nsph(p)
-    r = radial_grid(p)
+    r = radial_grid(p, T)
     N = length(r)
-    u = Matrix{Float64}(undef, N, 5)
-    da = Vector{Float64}(undef, N)
-    dB = Vector{Float64}(undef, N)
-    da[1] = 0.0
-    dB[1] = 0.0
-    h = p.dr
+    u = Matrix{T}(undef, N, 5)
+    da = Vector{T}(undef, N)
+    dB = Vector{T}(undef, N)
+    da[1] = zero(T)
+    dB[1] = zero(T)
+    h = T(p.dr)
     # Classical RK4 in r for the two coupled constraint ODEs.
     @inbounds for i in 1:N-1
         x = r[i]

@@ -4,12 +4,14 @@
 # kappa_D = 8 pi G_D with G_D = 1. D = 6 is the 5+1 system, D = 4 the original 3+1 one.
 module Geometry
 using ..Types: Config, IA, IB, IPHI, IPI
-export KAPPA, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime,
+export KAPPA, kappa, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime,
        local_tangherlini_Krr, schwarzschild_fields, schwarzschild_Bprime,
        fdot_horizon, lapse_shift, mmief_outgoing_delay
 
-"""Einstein coupling κ_D = 8π G_D, with G_D = 1."""
+"""Einstein coupling κ_D = 8π G_D, with G_D = 1 (Float64; `kappa(T)` in type T)."""
 const KAPPA = 8π
+kappa(::Type{T}) where {T<:AbstractFloat} = 8*T(π)
+kappa(x::AbstractFloat) = kappa(typeof(x))
 
 """Dimension n = D - 2 of the symmetry spheres; D is `p.dimension`."""
 @inline nsph(p::Config) = p.dimension - 2
@@ -28,7 +30,8 @@ With h = μ/J^(D-3) and n = D-2:
 
 At the horizon h = 1, so aJB = h = 1.
 """
-function tangherlini_fields(J::Float64, M::Float64, D::Int)
+function tangherlini_fields(J::Real, M::Real, D::Int)
+    J, M = promote(float(J), M)
     n = D - 2
     h = (2M/J)^(n-1)
     s = sqrt(1 + h)
@@ -46,7 +49,8 @@ Analytic radial derivative of the Tangherlini B component,
 
 Used by `InitialData` to integrate only the deviation δB = B - B_vac.
 """
-@inline function tangherlini_Bprime(r::Float64, M::Float64, D::Int)
+@inline function tangherlini_Bprime(r::Real, M::Real, D::Int)
+    r, M = promote(float(r), M)
     n = D - 2
     h = (2M/r)^(n-1)
     return h/(r^2*sqrt(1+h))*(-n + (n-1)*h/(2*(1+h)))
@@ -55,7 +59,8 @@ end
 """
 Analytic radial derivative of the Tangherlini a = √(1+h): ∂_J a = -(n-1)h/(2J√(1+h)).
 """
-@inline function tangherlini_aprime(r::Float64, M::Float64, D::Int)
+@inline function tangherlini_aprime(r::Real, M::Real, D::Int)
+    r, M = promote(float(r), M)
     n = D - 2
     h = (2M/r)^(n-1)
     return -(n-1)*h/(2r*sqrt(1+h))
@@ -69,14 +74,14 @@ there a² = 1 + h, so A_T = -(n-1)h(2+h)/(2r(1+h)^{3/2}) = -(n-1)(a⁴-1)/(2r a�
 Used as the initial-data ansatz with the local a; in D = 4 it is Eq. (5.5) of
 Marsa & Choptuik with the local mass m replaced by r(a²-1)/2 (no mass function).
 """
-@inline function local_tangherlini_Krr(r::Float64, a::Float64, D::Int)
+@inline function local_tangherlini_Krr(r::Real, a::Real, D::Int)
     n = D - 2
     return -(n-1)*(a^4-1)/(2r*a^3)
 end
 
 # D = 4 names kept for the 3+1 scripts and tests.
-schwarzschild_fields(J::Float64, M::Float64) = tangherlini_fields(J, M, 4)
-schwarzschild_Bprime(r::Float64, M::Float64) = tangherlini_Bprime(r, M, 4)
+schwarzschild_fields(J::Real, M::Real) = tangherlini_fields(J, M, 4)
+schwarzschild_Bprime(r::Real, M::Real) = tangherlini_Bprime(r, M, 4)
 
 """
 Gauge reconstruction using J=r+f and incoming null slicing (any D).
@@ -109,10 +114,10 @@ constraints, so the apparent horizon aJB = 1 stays on the grid point r_h while
 its areal radius J_h = r_h + f grows. Φ + Π is the ingoing scalar characteristic
 variable: only ingoing flux feeds the hole, and ḟ ≥ 0.
 """
-@inline function fdot_horizon(u::Matrix{Float64}, f::Float64, p::Config)
+@inline function fdot_horizon(u::AbstractMatrix{T}, f::Real, p::Config) where {T<:AbstractFloat}
     n = nsph(p)
-    J = 2*p.M0+f
-    return KAPPA/(n*(n-1))*(J/u[1,IA])^2*(u[1,IPHI]+u[1,IPI])^2
+    J = 2*T(p.M0)+f
+    return kappa(T)/(n*(n-1))*(J/u[1,IA])^2*(u[1,IPHI]+u[1,IPI])^2
 end
 
 """

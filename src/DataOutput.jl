@@ -46,21 +46,23 @@ Append one time-series sample: φ at every observer plus the diagnostics of
 `(u, f)` at time `t`. `preprojection_error` is the horizon residual returned by
 the RK4 step before projection.
 """
-function store_sample!(data::RunData,t::Float64,u::Matrix{Float64},f::Float64,
-                       preprojection_error::Float64=0.0)
+function store_sample!(data::RunData,t::Real,u::AbstractMatrix,f::Real,
+                       preprojection_error::Real=0.0; r::AbstractVector=data.r)
+    # `u`, `f` and `r` may be in a wider float type (e.g. Float128); samples
+    # are computed in that type and stored as Float64.
     # Sample all observers before modifying RunData, so a failed interpolation
     # cannot leave its arrays with inconsistent lengths.
-    wave = [sample_fixed_J(u,data.r,f,J,data.settings;time=t)
+    wave = [Float64(sample_fixed_J(u,r,f,J,data.settings;time=t))
             for J in data.settings.observers]
-    wave_r = [sample_fixed_r(u,data.r,x,data.settings) for x in data.settings.observers_r]
-    d=diagnostics(u,f,data.r,data.settings)
-    push!(data.times,t)
-    push!(data.shifts,f)
-    push!(data.masses_h,d.M_h)
-    push!(data.ham_l2,d.ham_l2)
-    push!(data.scalar_constraint_l2,d.scalar_constraint_l2)
-    push!(data.horizon_error,d.horizon_error)
-    push!(data.horizon_preprojection,preprojection_error)
+    wave_r = [Float64(sample_fixed_r(u,r,x,data.settings)) for x in data.settings.observers_r]
+    d=diagnostics(u,f,r,data.settings)
+    push!(data.times,Float64(t))
+    push!(data.shifts,Float64(f))
+    push!(data.masses_h,Float64(d.M_h))
+    push!(data.ham_l2,Float64(d.ham_l2))
+    push!(data.scalar_constraint_l2,Float64(d.scalar_constraint_l2))
+    push!(data.horizon_error,Float64(d.horizon_error))
+    push!(data.horizon_preprojection,Float64(preprojection_error))
     for k in eachindex(data.settings.observers)
         push!(data.signals[k],wave[k])
     end
@@ -73,12 +75,12 @@ end
 Append one radial snapshot of Jφ (the rescaled field, roughly constant along
 outgoing rays far away) on every `profile_stride`-th grid point, in Float32.
 """
-function store_frame!(data::RunData,t::Float64,u::Matrix{Float64},f::Float64)
-    push!(data.frame_times,t)
-    push!(data.frame_shift,f)
+function store_frame!(data::RunData,t::Real,u::AbstractMatrix,f::Real)
+    push!(data.frame_times,Float64(t))
+    push!(data.frame_shift,Float64(f))
     stride=data.settings.profile_stride
     push!(data.frame_profiles, Float32[
-        (data.r[i]+f)*u[i,IFIELD] for i in 1:stride:length(data.r)])
+        Float32((data.r[i]+f)*u[i,IFIELD]) for i in 1:stride:length(data.r)])
 end
 """
 Write all time-series samples to one wide CSV file (one column per observer).

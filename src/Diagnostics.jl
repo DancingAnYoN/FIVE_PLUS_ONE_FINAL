@@ -4,7 +4,7 @@
 module Diagnostics
 using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..FiniteDifferences: deriv4!
-using ..Geometry: nsph, KAPPA
+using ..Geometry: nsph, kappa
 using ..Constraints: hamiltonian_residual
 export diagnostics
 """
@@ -17,16 +17,16 @@ Return a named tuple of diagnostics for the slice `(u, f)`:
 - `M_h`: horizon mass scale J_h/2 (half the apparent-horizon areal radius;
   in D = 4 the irreducible mass of the hole).
 """
-function diagnostics(u::Matrix{Float64}, f::Float64, r::Vector{Float64},p::Config)
+function diagnostics(u::AbstractMatrix{T}, f::Real, r::AbstractVector,p::Config) where {T}
     n = length(r)
-    da=zeros(n); dB=zeros(n); dphi=zeros(n)
+    da=zeros(T,n); dB=zeros(T,n); dphi=zeros(T,n)
     @views begin
         deriv4!(da,u[:,IA],p.dr)
         deriv4!(dB,u[:,IB],p.dr)
         deriv4!(dphi,u[:,IFIELD],p.dr)
     end
-    ns=nsph(p)
-    sumH=0.0; sumDef=0.0; count=0
+    ns=nsph(p); KAPPA=kappa(T)
+    sumH=zero(T); sumDef=zero(T); count=0
     @inbounds for i in 2:n-2
         J=r[i]+f
         a,B,Phi,Pi=u[i,IA],u[i,IB],u[i,IPHI],u[i,IPI]
