@@ -8,7 +8,7 @@
 # function (Misner–Sharp or other) is used.
 module Constraints
 using ..Types: Config, IA, IB, IPHI, IPI
-using ..Geometry: KAPPA, nsph, tangherlini_fields, tangherlini_Bprime
+using ..Geometry: KAPPA, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime
 using ..FiniteDifferences: deriv4!
 export a_rhs, split_dB!, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
 """
@@ -106,7 +106,8 @@ end
 Integrate the Hamiltonian constraint for a from grid row `i0`, where `u[i0,IA]`
 is already set, out to row `i1`, overwriting a on rows i0+1..i1. One radial RK4
 step per interval, with fourth-order midpoint interpolation of Φ, Π and of the
-remainders B - B_T, ∂_rB - B_T' (the Tangherlini parts are evaluated exactly).
+remainders B - B_T, ∂_rB - B_T' (the Tangherlini parts are evaluated exactly);
+the unknown is δa = a - a_T, so vacuum Tangherlini data are reproduced to round-off.
 The horizon interval is where the D = 6 vacuum B is steepest.
 Row i depends on B, Φ, Π up to row i+1 (midpoint stencil), so a restart from a
 stored a reproduces a full sweep exactly.
@@ -128,23 +129,28 @@ function integrate_a!(u::Matrix{Float64}, f::Float64, p::Config,
         rB[i]=B[i]-tangherlini_fields(J,p.M0,D).B
         rdB[i]=dB[i]-tangherlini_Bprime(J,p.M0,D)
     end
-    a=u[i0,IA]
+    # Integrate δa = a - a_T, the deviation from the Tangherlini a, so that the
+    # vacuum slice is reproduced to round-off: δa' = F(a_T + δa, ...) - a_T'.
+    aT(J)=tangherlini_fields(J,p.M0,D).a
+    G(J,da,Bx,dBx,Px,Qx)=a_rhs(J,aT(J)+da,Bx,dBx,Px,Qx,ns)-tangherlini_aprime(J,p.M0,D)
+    da=u[i0,IA]-aT(r[i0]+f)
     @inbounds for j in i0:i1-1
         J0=r[j]+f
         Jm=J0+h/2
         Bm=tangherlini_fields(Jm,p.M0,D).B+midpoint(rB,j,n)
         dBm=tangherlini_Bprime(Jm,p.M0,D)+midpoint(rdB,j,n)
         Pm=midpoint(P,j,n); Qm=midpoint(Q,j,n)
-        k1=a_rhs(J0,a,B[j],dB[j],P[j],Q[j],ns)
-        k2=a_rhs(J0+h/2,a+h*k1/2,Bm,dBm,Pm,Qm,ns)
-        k3=a_rhs(J0+h/2,a+h*k2/2,Bm,dBm,Pm,Qm,ns)
-        k4=a_rhs(J0+h,a+h*k3,B[j+1],dB[j+1],P[j+1],Q[j+1],ns)
+        k1=G(J0,da,B[j],dB[j],P[j],Q[j])
+        k2=G(Jm,da+h*k1/2,Bm,dBm,Pm,Qm)
+        k3=G(Jm,da+h*k2/2,Bm,dBm,Pm,Qm)
+        k4=G(J0+h,da+h*k3,B[j+1],dB[j+1],P[j+1],Q[j+1])
         # `2k2` means 2*k2 (k is not an exponent letter, unlike `2f2`).
-        a+=h*(k1+2k2+2k3+k4)/6
+        da+=h*(k1+2k2+2k3+k4)/6
+        a=aT(r[j+1]+f)+da
         (isfinite(a) && a > 0) || error("Hamiltonian projection failed at J=$(J0+h)")
         u[j+1,IA]=a
     end
-    return a
+    return u[i1,IA]
 end
 
 end # module Constraints
