@@ -22,6 +22,6 @@ const F128 = MMIEF.Grid.float_type(Config(precision="Float128"))
     @test maximum(abs.(d128.signals[1] .- d64.signals[1])) < 1e-15
     @test maximum(d128.ham_l2) < maximum(d64.ham_l2) + 1e-12
 
-    @test string(F128) == "Float128"
+    @test nameof(F128) == :Float128
     @test_throws ErrorException MMIEF.Grid.check_config(Config(precision="Float32"))
 end
