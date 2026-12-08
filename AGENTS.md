@@ -24,7 +24,8 @@ use the two more general skills for reusable derivations or algorithms.
 
 - Signature `(-,+,...,+)`, units `G_D=c=1`, MTW curvature conventions.
 - `M0` is the length unit: horizon radius `r_h = 2 M0` in every D; Tangherlini
-  mass parameter `mu0 = (2 M0)^(D-3)`; written masses are scales `mu^(1/(D-3))/2`.
+  mass parameter `mu0 = (2 M0)^(D-3)`. No mass function (Misner–Sharp or other)
+  is used in the solver: a is integrated from the Hamiltonian constraint.
 - Extrinsic curvature `K_ij = -(1/2) L_n gamma_ij`.
 - Metric `ds²=-alpha² dt²+a²(dr+beta dt)²+J² dOmega²_{D-2}`.
 - Gauge: `J=r+f(t)` and `alpha=a(1-beta)`; `r` is the fixed numerical grid.

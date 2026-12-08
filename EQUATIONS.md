@@ -65,9 +65,8 @@ below, \(\partial_tQ|_{r_h}=0\) has the single solution
 dimensions the Schwarzschild–Tangherlini mass parameter is
 \(\mu_0=(2M_0)^{D-3}\) (\(F=1-\mu/J^{D-3}\)); the ADM mass is
 \(M_{\rm ADM}=(D-2)\Omega_{D-2}\mu/(16\pi)\), \(=2\pi\mu/3\) in \(D=6\).
-Masses written by the code are *mass scales* \(M=\mu^{1/(D-3)}/2\), half the
-horizon radius of a Tangherlini hole with mass parameter \(\mu\); in \(D=4\)
-they are the Misner–Sharp mass. The horizon mass scale is \(M_h=J_h/2\).
+The only mass the code writes is the horizon scale \(M_h=J_h/2\), half the
+apparent-horizon areal radius.
 
 ## What is evolved and what is solved
 
@@ -93,7 +92,7 @@ For 5+1 (\(n=4\)): \(a(1-\beta)B(A+4B)+3(1-\beta)(a-1/a)/J^2\) and
 \(\dot\Pi=[\beta\Pi+(1-\beta)\Phi]'+4(1-\beta)(aB\Pi+\Phi/J)\).
 
 At every RK4 stage, before the right-hand side is evaluated, \(a\) is solved
-from the Hamiltonian constraint (through the Misner–Sharp mass, next section)
+from the Hamiltonian constraint (as a radial ODE, next section)
 and \(A\) from the momentum constraint. The Einstein equations
 
 \[
@@ -124,32 +123,39 @@ constrained* one in the strict ADM sense, because the angular curvature
 
 For 5+1: \(\tfrac{3}{2J}(a^3-a)\), \(B(2A+3B)\), \(\kappa_6/8\) and \(\kappa_6/(4a)\).
 
-The PDF's Misner–Sharp section is still empty; the code uses the
-\(D\)-dimensional mass parameter
+No mass function is used (the PDF's Misner–Sharp sections are empty, and the
+code does not need one). At every RK4 stage the Hamiltonian constraint, with
+\(A\) eliminated through the momentum constraint, is integrated as a radial ODE
+for \(a\):
 
 \[
- \mu=J^{n-1}\left(1-\frac1{a^2}+J^2B^2\right),\qquad
- \mu'=\frac{\kappa_D}{n}J^n\left[\frac{\Phi^2+\Pi^2}{a^2}
-                     +\frac{2JB}{a}\Phi\Pi\right],
+ a'=-\frac{(n-1)(a^3-a)}{2J}-\frac{a^3J}{2}B\big[(n+1)B+2JB'\big]
+    +\frac{\kappa_D}{n}a^2J^2B\,\Phi\Pi+\frac{\kappa_D}{2n}aJ(\Phi^2+\Pi^2),
 \]
 
-where the second relation follows from the definition and the two constraints
-(checked symbolically for \(n=2,3,4\)). In \(D=4\), \(\mu=2m\) with the
-usual Misner–Sharp mass \(m\).
-At every RK4 stage the \(\mu\) ODE is integrated outward from the horizon value
-\(\mu(J_h)=J_h^{n-1}\) (which is \(aJB=1\) there) with one radial RK4 step per
-grid interval, using fourth-order midpoint interpolation of \(B,\Phi,\Pi\),
-and \(a=[1-\mu/J^{n-1}+(JB)^2]^{-1/2}\) is reconstructed on every grid point.
-\(A\) then follows pointwise from the momentum constraint, using the same
-discrete \(B'\) as the right-hand side, so the discrete momentum residual
-is zero. The Hamiltonian residual, evaluated independently with finite
-differences, is written to `diagnostics.csv`.
+outward from the apparent horizon, where \(aJB=1\) gives \(a_h=1/(J_hB_h)\),
+with one radial RK4 step per grid interval. The unknown is the deviation
+\(\delta a=a-a_T(J)\) from the Tangherlini value, and \(B'\) is taken as
+\(B_T'(J)+D_r(B-B_T)\) (analytic vacuum part, fourth-order differences of the
+remainder), with fourth-order midpoint interpolation of the remainders and of
+\(\Phi,\Pi\) (one-sided on the first and last interval). Vacuum
+Tangherlini data are therefore reproduced to round-off; the steep \(D=6\)
+vacuum \(B\sim\mu/J^4\) near the horizon is never differenced.
+\(A\) then follows pointwise from the momentum constraint with the same
+discrete \(B'\), so the discrete momentum residual is zero. The Hamiltonian
+residual, evaluated independently with plain finite differences, is written
+to `diagnostics.csv`.
 
 ## Initial data
 
 Set \(M_0=1\), \(f(0)=0\), \(r_h=2M_0\).
-Start from a Gaussian profile with a smooth cutoff near the horizon,
-ingoing to leading order in \(1/J\) (\(J^{n/2}\varphi=g(t+r)\)):
+Start from a Gaussian profile, ingoing to leading order in \(1/J\)
+(\(J^{n/2}\varphi=g(t+r)\)), optionally (`cutoff = true`) multiplied by a
+\(C^\infty\) cutoff \(\chi\) that vanishes near the horizon. The cutoff is off
+by default: \(\chi\) is not analytic, its spectrum decays only like
+\(e^{-c\sqrt{k}}\), and where it overlaps the pulse it adds high-frequency
+content the grid cannot resolve. In \(D=6\) that content dominates the signal
+after the ringdown (see VALIDATION.md):
 
 \[
  \varphi_0=\varepsilon\,\chi(r)
@@ -158,20 +164,23 @@ ingoing to leading order in \(1/J\) (\(J^{n/2}\varphi=g(t+r)\)):
  \Pi_0=\Phi_0+\frac{n}{2}\,\frac{\varphi_0}{r(1-\beta_0)}.
 \]
 
+Without the cutoff \(\varphi(r_h)=\varepsilon e^{-(r_h-r_0)^2/\sigma^2}\) is
+tiny but not zero; nothing in the construction requires it to vanish.
+
 The initial metric is not kept exactly Schwarzschild–Tangherlini when
 \(\varepsilon\ne0\). The constraints fix only two of \(a_0, A_0, B_0\); the
-third, \(A_0\), is a free choice of the initial hypersurface. We solve the two
-constraints radially for \(\mu\) and \(B_0\), with
-\(a_0(r)=[1-\mu(r)/r^{n-1}+(rB_0(r))^2]^{-1/2}\) and \(A_0\) chosen by
-`kr_ansatz` in the parameter file:
+third, \(A_0\), is a free choice of the initial hypersurface. We integrate
+the Hamiltonian constraint for \(a_0\) and the momentum constraint for \(B_0\)
+outward from the horizon (as deviations from the Tangherlini slice, which they
+equal at \(r_h\)), with \(A_0\) chosen by `kr_ansatz` in the parameter file:
 
-- `"marsa_choptuik"` (default): the Tangherlini \(A\) with \(\mu\) replaced by
-  the local \(\mu(r)\), with \(h=\mu(r)/r^{n-1}\),
+- `"marsa_choptuik"` (default): the Tangherlini \(A\) written through the
+  local \(a\) (in vacuum \(a^2=1+h\)),
 \[
- A_0(r)=-\frac{(n-1)h(2+h)}{2r(1+h)^{3/2}}.
+ A_0(r)=-\frac{(n-1)(a^4-1)}{2r\,a^3}.
 \]
   In \(D=4\) this is Eq. (5.5) of Marsa & Choptuik,
-  \(-2m(r+m)/[r(r+2m)]^{3/2}\).
+  \(-2m(r+m)/[r(r+2m)]^{3/2}\), with \(m\) replaced by \(r(a^2-1)/2\).
 - `"fortran"`, `set_kr` of `fortran_three_plus_one` (`marsa_MMIEF_v2.f`,
   `cc = 1`, `k1 = 0` at \(t=0\); its units \(4\pi G=1\) converted to
   \(G=1\)), generalised to \(D\) dimensions, with \(q=1+arB\):
@@ -181,14 +190,12 @@ constraints radially for \(\mu\) and \(B_0\), with
 \]
   With the constraints, \(X\equiv arB-a^2+1\) obeys
   \(X'=-\tfrac{\kappa_D}{2n}r(\Pi-\Phi)^2+O(X)\) (checked symbolically for
-  \(n=2,3,4\)), so \(X=0\) wherever \(\Pi=\Phi\). \(X=0\) means
-  \(B_0=B_T(\mu(r),r)\) and \(a_0=a_T(\mu(r),r)\), the slice of an ingoing
+  \(n=2,3,4\)), so \(X=0\) wherever \(\Pi=\Phi\): the slice of an ingoing
   Vaidya shell in IEF form. For \(n=2\) this is exactly the Fortran formula.
 
 Both choices give exact Schwarzschild–Tangherlini data in vacuum.
 
-At the horizon, in the scalar-free cutoff region,
-\(\mu(r_h)=r_h^{n-1}\), \(B(r_h)=1/(\sqrt2\,r_h)\).
+At the horizon \(a(r_h)=\sqrt2\), \(B(r_h)=1/(\sqrt2\,r_h)\), so \(aJB=1\).
 
 The unperturbed Schwarzschild–Tangherlini fields in IEF slicing are, with
 \(h=\mu/J^{n-1}\),
@@ -217,8 +224,8 @@ These satisfy both constraints and \(\dot a=\dot B=0\) with \(\dot f=0\)
 \]
 
 It changes only \(\Pi\) at the last grid point. Because \(a\) at
-\(r_{\max}\) enters this condition and the outer \(\Pi\) enters the mass
-integral over the last two intervals, the two are iterated to convergence at
+\(r_{\max}\) enters this condition and the outer \(\Pi\) enters the \(a\)
+integration over the last two intervals, the two are iterated to convergence at
 each stage. \(\Phi\) at the last point obeys the radial derivative of the same
 condition. For \(B\) the Tangherlini falloff \(B\sim\mu/J^{n}\) gives the
 outgoing condition \((\partial_t+c_{\rm out}\partial_r)(J^nB)=0\).

@@ -139,7 +139,7 @@ Each file in `src/` is one module, included once by `src/MMIEF.jl`, in this orde
 | `Geometry.jl` | gauge (`α`, `β`), Schwarzschild data, horizon locking `ḟ` |
 | `ScalarField.jl` | initial pulse profile, Klein–Gordon right-hand side |
 | `EinsteinEquations.jl` | evolution equation for `B` |
-| `Constraints.jl` | `a` from the Misner–Sharp mass, `A` from the momentum constraint |
+| `Constraints.jl` | `a` from the Hamiltonian constraint (radial ODE), `A` from the momentum constraint |
 | `InitialData.jl` | constraint-satisfying initial slice (one coupled radial RK4 sweep) |
 | `BoundaryConditions.jl` | approximate outgoing conditions at `r_max` |
 | `Integrators.jl` | generic RK4 with a projection hook, CFL time step |

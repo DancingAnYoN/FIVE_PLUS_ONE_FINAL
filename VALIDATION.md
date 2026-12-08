@@ -6,9 +6,20 @@ equations of the notes (Sec. 5.3) were checked symbolically (SymPy, n = 2, 3,
 the mass-parameter ODE follows from the constraints; the horizon-locking law
 ḟ = κJ²(Π+Φ)²/(n(n-1)a²) is the unique solution of ∂_t(aJB) = 0 at aJB = 1;
 the generalised Fortran K^r_r keeps X = arB - a² + 1 at zero where Π = Φ.
-In code, D = 4 must reproduce the stored 3+1 reference output, and the D = 6
-tests cover vacuum stationarity, horizon locking, the mass budget during
-accretion and a two-resolution Hamiltonian-residual check. None of the
+No mass function is used: a is integrated from the Hamiltonian constraint.
+In D = 4 the code agrees with the stored output of the 3+1 solver (which used
+the Misner–Sharp mass) to about 3e-7 relative, i.e. to truncation error; the
+D = 6 tests cover vacuum stationarity, horizon locking during accretion and a
+two-resolution Hamiltonian-residual check.
+
+**Late-time noise from the pulse cutoff (fixed).** A run with r0 = 10 M0 and the
+old default cutoff (χ from 6 to 9 M0) showed, after the D = 6 ringdown, |φ| ~ 1e-11
+at r = 30 M0 changing sign at almost every output sample. Diagnostic runs
+(`params/diagnostics/`, t ≤ 400): halving dr cut this signal by about 1e3, and
+without the cutoff it disappeared (no sign changes after t ≈ 150, |φ| < 1e-16).
+The cutoff is C∞ but not analytic and was cutting into the pulse. It is now off
+by default, and `warn_cutoff` warns when an enabled cutoff overlaps the pulse.
+In D = 4 the same noise hides under the t^-3 tail. None of the
 physics acceptance checks of Section 3 have been done for D = 6, and the
 D = 4 QNM and tail references below do not apply there.
 
