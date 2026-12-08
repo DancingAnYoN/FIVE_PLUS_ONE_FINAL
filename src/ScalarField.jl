@@ -14,6 +14,7 @@ function gaussian(r::Float64, p::Config)
     q = (r - p.pulse_r0) / p.pulse_sigma
     g = p.pulse_amplitude * exp(-q*q)
     gp = -2*q/p.pulse_sigma * g
+    p.cutoff || return g, gp
     if r <= p.cutoff_start
         return 0.0, 0.0
     elseif r >= p.cutoff_end

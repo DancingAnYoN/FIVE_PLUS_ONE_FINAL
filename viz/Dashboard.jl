@@ -91,7 +91,7 @@ function make_dashboard(data::RunData;
 
     ax_pulse = Axis(fig[1,1], title="Scalar pulse and apparent horizon",
                     xlabel="J / M₀", ylabel="J φ")
-    ax_mass = Axis(fig[1,2], title="Horizon and outer mass",
+    ax_mass = Axis(fig[1,2], title="Horizon mass",
                    xlabel="t / M₀", ylabel="Mass / M₀")
     ax_wave = Axis(fig[2,1], title="Scalar field at fixed areal radii",
                    xlabel="T / M₀", ylabel="φ(T, Jₒᵦₛ)")
@@ -116,11 +116,8 @@ function make_dashboard(data::RunData;
     ylims!(ax_pulse, -1.2*ylim, 1.2*ylim)
 
     horizon_mass = Observable(Point2f[])
-    outer_mass = Observable(Point2f[])
     lines!(ax_mass, horizon_mass; color=:firebrick, linewidth=2.3,
            label="Mₕ = Jₕ/2")
-    lines!(ax_mass, outer_mass; color=:slategray, linewidth=1.8,
-           linestyle=:dash, label="m at outer boundary")
     axislegend(ax_mass, position=:rb)
 
     obs_wave = [Observable(Point2f[]) for _ in p.observers]
@@ -199,7 +196,6 @@ function make_dashboard(data::RunData;
         horizon_obs[] = Float32[(2*p.M0+f)/M]
         idx = clamp(searchsortedlast(times, t+1e-10), 1, npts)
         horizon_mass[] = trace_points(times, data.masses_h, idx, M)
-        outer_mass[] = trace_points(times, data.masses_out, idx, M)
         for j in eachindex(p.observers)
             obs_wave[j][] = trace_points(T, data.signals[j], idx, M)
             obs_tail[j][] = log_points(T, data.signals[j], idx, M)

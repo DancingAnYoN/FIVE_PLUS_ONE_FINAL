@@ -1,6 +1,6 @@
 # Evolution equation for the gravitational field B = K^θ_θ in MMIEF gauge.
 # a and A are not evolved: a comes from the Hamiltonian constraint
-# (Constraints.integrate_mass!) and A from the momentum constraint
+# (Constraints.integrate_a!) and A from the momentum constraint
 # (Constraints.reconstruct_A!); the caller passes both in.
 module EinsteinEquations
 using ..Types: IA, IB

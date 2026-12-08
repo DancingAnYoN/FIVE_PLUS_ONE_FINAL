@@ -3,11 +3,14 @@
 #   Hamiltonian: ∂_r a = -(n-1)(a³-a)/(2J) - (a³J/2) B(2A+(n-1)B) + κJa(Φ²+Π²)/(2n)
 #   Momentum:    ∂_r B = (A-B)/J + κΦΠ/(n a)
 # The momentum constraint is solved algebraically for A at every RHS call;
-# the Hamiltonian constraint is enforced through the Misner–Sharp mass.
+# the Hamiltonian constraint, with A eliminated through the momentum constraint,
+# is integrated as a radial ODE for a outward from the horizon. No mass
+# function (Misner–Sharp or other) is used.
 module Constraints
 using ..Types: Config, IA, IB, IPHI, IPI
 using ..Geometry: KAPPA, nsph
-export mass_rhs, project_hamiltonian!, integrate_mass!, reconstruct_A!, hamiltonian_residual
+using ..FiniteDifferences: deriv4!
+export a_rhs, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
 """
 Momentum constraint reconstruction of radial extrinsic curvature.
 
@@ -25,90 +28,82 @@ end
 """
 Independent Hamiltonian residual from the Einstein constraint.
 
-Diagnostic only: `ap` is a finite-difference ∂_r a, whereas the projection
-below uses the radial mass ODE, so this residual is not zero by construction.
+Diagnostic only: `ap` is a five-point finite-difference ∂_r a, whereas the
+projection below integrates the constraint with radial RK4 steps, so this
+residual is not zero by construction.
 """
 @inline function hamiltonian_residual(J,a,ap,B,A,Phi,Pi,n::Int)
     return ap+(n-1)*(a^3-a)/(2J)+(a^3*J/2)*B*(2*A+(n-1)*B)-KAPPA/(2n)*J*a*(Phi^2+Pi^2)
 end
-"""Radial equation for the Misner--Sharp mass parameter μ, for constraint projection.
-This uses J'=1 and μ = J^(n-1)(1 - 1/a² + (JB)²), so 1/a² = 1 - μ/J^(n-1) + (JB)².
-
-∂_r μ = (κ/n) J^n [(Φ²+Π²)/a² + 2(JB/a)ΦΠ], with a eliminated through
-1/a² (positive root a > 0). Combining the definition of μ with the
-Hamiltonian and momentum constraints gives exactly this equation (checked
-symbolically for n = 2, 3, 4). In D = 4, μ = 2m and this is
-∂_r m = 4πJ²[(Φ²+Π²)/(2a²) + (JB/a)ΦΠ].
 """
-@inline function mass_rhs(J::Float64, mu::Float64, B::Float64,
-                          Phi::Float64, Pi::Float64, n::Int)
-    ainvsq = 1 - mu/J^(n-1) + (J*B)^2
-    (isfinite(ainvsq) && ainvsq > 0) || error("Hamiltonian projection: nonpositive 1/a² at J=$J")
-    ainv = sqrt(ainvsq)
-    return KAPPA/n*J^n * ((Phi^2+Pi^2)*ainvsq + 2*J*B*ainv*Phi*Pi)
+    a_rhs(J, a, B, dB, Phi, Pi, n) -> ∂_r a
+
+Hamiltonian constraint (PDF Eq. 82; 5+1: Eq. 118) solved for ∂_r a, with
+A = B + J∂_rB - κJΦΠ/(n a) from the momentum constraint substituted:
+
+    ∂_r a = -(n-1)(a³-a)/(2J) - (a³J/2) B[(n+1)B + 2J ∂_rB]
+            + (κ/n) a² J² B ΦΠ + (κ/(2n)) a J (Φ² + Π²).
+"""
+@inline function a_rhs(J::Float64, a::Float64, B::Float64, dB::Float64,
+                       Phi::Float64, Pi::Float64, n::Int)
+    return -(n-1)*(a^3-a)/(2J) - (a^3*J/2)*B*((n+1)*B + 2*J*dB) +
+           KAPPA/n*a^2*J^2*B*Phi*Pi + KAPPA/(2n)*a*J*(Phi^2+Pi^2)
+end
+
+# Fourth-order midpoint value between rows j and j+1 (two-point average at the
+# first and last interval, where the four-point stencil does not fit).
+@inline function midpoint(y, j::Int, n::Int)
+    if 2 <= j <= n-2
+        return (-y[j-1] + 9*y[j] + 9*y[j+1] - y[j+2])/16
+    end
+    return (y[j] + y[j+1])/2
 end
 
 """
-Project the Hamiltonian constraint on each RK4 stage by integrating the
-Misner--Sharp mass parameter outward from μ(J_h)=J_h^(n-1), then reconstructing a.
-4th-order radial RK with cubic midpoint interpolation, in vacuum exact.
-This is a constrained-RK4 modification of the paper's original method.
+Project the Hamiltonian constraint by integrating ∂_r a (`a_rhs`) outward from
+the apparent horizon, where aJB = 1 fixes a_h = 1/(J_h B_h).
 
-The inner value μ(J_h) = J_h^(n-1) is the apparent-horizon condition aJB = 1
-(for B_h > 0). Only column `a` is overwritten; B, Φ, Π are inputs.
+`dB` must be the discrete ∂_r B of the current B (the same array the momentum
+constraint uses for A). Only column `a` is overwritten; B, Φ, Π are inputs.
 """
 function project_hamiltonian!(u::Matrix{Float64}, f::Float64,
-                              p::Config, r::Vector{Float64})
-    integrate_mass!(u, f, p, r, 1, length(r), (r[1]+f)^(nsph(p)-1))   # horizon: μ = J_h^(n-1)
+                              p::Config, r::Vector{Float64},
+                              dB::Vector{Float64}=deriv4!(zeros(length(r)), u[:,IB], p.dr))
+    u[1,IA] = 1/((r[1]+f)*u[1,IB])            # horizon: aJB = 1
+    integrate_a!(u, f, p, r, dB, 1, length(r))
     return nothing
 end
 
 """
-    integrate_mass!(u, f, p, r, i0, i1, m0) -> μ at row i1
+    integrate_a!(u, f, p, r, dB, i0, i1)
 
-Integrate the mass equation from grid row `i0`, where the mass parameter μ is `m0`, out to
-row `i1`, and overwrite `a` on rows i0..i1. One radial RK4 step per interval.
-Row i depends on B, Φ, Π up to row i+1 (cubic midpoint stencil), so a restart
-from a stored mass reproduces a full sweep exactly.
+Integrate the Hamiltonian constraint for a from grid row `i0`, where `u[i0,IA]`
+is already set, out to row `i1`, overwriting a on rows i0+1..i1. One radial RK4
+step per interval, with fourth-order midpoint interpolation of B, ∂_rB, Φ, Π.
+Row i depends on B, Φ, Π up to row i+1 (midpoint stencil), so a restart from a
+stored a reproduces a full sweep exactly.
 """
-function integrate_mass!(u::Matrix{Float64}, f::Float64, p::Config,
-                         r::Vector{Float64}, i0::Int, i1::Int, m0::Float64)
+function integrate_a!(u::Matrix{Float64}, f::Float64, p::Config,
+                      r::Vector{Float64}, dB::AbstractVector{Float64}, i0::Int, i1::Int)
     n=length(r)
     ns=nsph(p)         # sphere dimension D - 2
     h=p.dr             # radial step; dJ = dr because J = r + f
-    m=m0
-    @inbounds for i in i0:i1
-        J=r[i]+f
-        if i > i0
-            # One radial RK4 step for m from J0 = J_{i-1} to J = J_i.
-            j=i-1
-            J0=r[j]+f
-            B0, P0, Pi0 = u[j,IB], u[j,IPHI], u[j,IPI]
-            B1, P1, Pi1 = u[i,IB], u[i,IPHI], u[i,IPI]
-            if 2 <= j <= n-2
-                # Fourth-order midpoint interpolation of stage fields.
-                Bmid=(-u[j-1,IB]+9B0+9B1-u[j+2,IB])/16
-                Pmid=(-u[j-1,IPHI]+9P0+9P1-u[j+2,IPHI])/16
-                Pimid=(-u[j-1,IPI]+9Pi0+9Pi1-u[j+2,IPI])/16
-            else
-                # First and last interval: two-point average (second order).
-                Bmid=(B0+B1)/2
-                Pmid=(P0+P1)/2
-                Pimid=(Pi0+Pi1)/2
-            end
-            k1=mass_rhs(J0,m,B0,P0,Pi0,ns)
-            k2=mass_rhs(J0+h/2,m+h*k1/2,Bmid,Pmid,Pimid,ns)
-            k3=mass_rhs(J0+h/2,m+h*k2/2,Bmid,Pmid,Pimid,ns)
-            k4=mass_rhs(J,m+h*k3,B1,P1,Pi1,ns)
-            # `2k2` means 2*k2 (k is not an exponent letter, unlike `2f2`).
-            m+=h*(k1+2k2+2k3+k4)/6
-        end
-        # Reconstruct a > 0 from the mass and the evolved B.
-        inva2=1-m/J^(ns-1)+(J*u[i,IB])^2
-        (isfinite(inva2) && inva2 > 0) || error("Hamiltonian projection failed at J=$J")
-        u[i,IA]=inv(sqrt(inva2))
+    B=view(u,:,IB); P=view(u,:,IPHI); Q=view(u,:,IPI)
+    a=u[i0,IA]
+    @inbounds for j in i0:i1-1
+        J0=r[j]+f
+        Bm=midpoint(B,j,n); dBm=midpoint(dB,j,n)
+        Pm=midpoint(P,j,n); Qm=midpoint(Q,j,n)
+        k1=a_rhs(J0,a,B[j],dB[j],P[j],Q[j],ns)
+        k2=a_rhs(J0+h/2,a+h*k1/2,Bm,dBm,Pm,Qm,ns)
+        k3=a_rhs(J0+h/2,a+h*k2/2,Bm,dBm,Pm,Qm,ns)
+        k4=a_rhs(J0+h,a+h*k3,B[j+1],dB[j+1],P[j+1],Q[j+1],ns)
+        # `2k2` means 2*k2 (k is not an exponent letter, unlike `2f2`).
+        a+=h*(k1+2k2+2k3+k4)/6
+        (isfinite(a) && a > 0) || error("Hamiltonian projection failed at J=$(J0+h)")
+        u[j+1,IA]=a
     end
-    return m
+    return a
 end
 
 end # module Constraints

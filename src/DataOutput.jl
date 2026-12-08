@@ -12,7 +12,7 @@ export RunData, store_sample!, store_frame!, save_csv, save_run, load_run,
        save_waveforms, waveform_filename, waveform_filename_r
 
 # Bump when the file layout changes; load_run rejects other versions.
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2   # 2: no M_outer column (no Misner–Sharp mass)
 mutable struct RunData
     settings::Config
     r::Vector{Float64}                   # fixed grid coordinates
@@ -22,7 +22,6 @@ mutable struct RunData
     signals_r::Vector{Vector{Float64}}   # φ at each fixed grid coordinate r_obs
     shifts::Vector{Float64}              # f(t); observer time is T = t - f
     masses_h::Vector{Float64}            # horizon mass J_h/2
-    masses_out::Vector{Float64}          # Misner–Sharp mass at r_max
     ham_l2::Vector{Float64}              # RMS Hamiltonian residual
     scalar_constraint_l2::Vector{Float64} # RMS of Φ - ∂_r φ
     horizon_error::Vector{Float64}       # aJB - 1 at r_h after projection
@@ -38,7 +37,7 @@ end
 function RunData(p::Config,r::Vector{Float64},u::Matrix{Float64})
     return RunData(p,r,Float64[],[Float64[] for _ in p.observers],
                    [Float64[] for _ in p.observers_r],Float64[],
-                   Float64[],Float64[],Float64[],Float64[],Float64[],
+                   Float64[],Float64[],Float64[],Float64[],
                    Float64[],Float64[],Float64[],Vector{Float32}[],u)
 end
 
@@ -58,7 +57,6 @@ function store_sample!(data::RunData,t::Float64,u::Matrix{Float64},f::Float64,
     push!(data.times,t)
     push!(data.shifts,f)
     push!(data.masses_h,d.M_h)
-    push!(data.masses_out,d.M_out)
     push!(data.ham_l2,d.ham_l2)
     push!(data.scalar_constraint_l2,d.scalar_constraint_l2)
     push!(data.horizon_error,d.horizon_error)
@@ -88,14 +86,14 @@ Legacy single-file format; `save_run` is the versioned format.
 """
 function save_csv(data::RunData,filename::AbstractString)
     open(filename,"w") do io
-        cols=["t","T_asymptotic","f","M_h","M_outer","hamiltonian_L2","scalar_definition_L2","horizon_error",
+        cols=["t","T_asymptotic","f","M_h","hamiltonian_L2","scalar_definition_L2","horizon_error",
               "horizon_preprojection_error"]
         for J in data.settings.observers
             push!(cols,@sprintf("phi_J%.2f",J))
         end
         println(io,join(cols,","))
         for i in eachindex(data.times)
-            vals=[data.times[i],data.times[i]-data.shifts[i],data.shifts[i],data.masses_h[i],data.masses_out[i],
+            vals=[data.times[i],data.times[i]-data.shifts[i],data.shifts[i],data.masses_h[i],
                   data.ham_l2[i],data.scalar_constraint_l2[i],
                   data.horizon_error[i],data.horizon_preprojection[i]]
             append!(vals,[sig[i] for sig in data.signals])
@@ -173,10 +171,10 @@ function save_run(data::RunData, directory::AbstractString)
         ))
     end
     open(joinpath(directory,"diagnostics.csv"),"w") do io
-        println(io,"t,T_asymptotic,f,M_h,M_outer,hamiltonian_L2,scalar_definition_L2,horizon_error,horizon_preprojection_error")
+        println(io,"t,T_asymptotic,f,M_h,hamiltonian_L2,scalar_definition_L2,horizon_error,horizon_preprojection_error")
         for i in eachindex(data.times)
             fields=(data.times[i],data.times[i]-data.shifts[i],data.shifts[i],
-                    data.masses_h[i],data.masses_out[i],data.ham_l2[i],
+                    data.masses_h[i],data.ham_l2[i],
                     data.scalar_constraint_l2[i],data.horizon_error[i],
                     data.horizon_preprojection[i])
             println(io,join((@sprintf("%.17g",x) for x in fields),","))
@@ -258,11 +256,11 @@ function load_run(directory::AbstractString)
     # Time series (header line skipped).
     for line in Iterators.drop(eachline(joinpath(directory,"diagnostics.csv")),1)
         v=parse.(Float64,split(line,','))
-        length(v)==9 || error("Invalid diagnostics.csv")
+        length(v)==8 || error("Invalid diagnostics.csv")
         push!(data.times,v[1]); push!(data.shifts,v[3]); push!(data.masses_h,v[4])
-        push!(data.masses_out,v[5]); push!(data.ham_l2,v[6])
-        push!(data.scalar_constraint_l2,v[7]); push!(data.horizon_error,v[8])
-        push!(data.horizon_preprojection,v[9])
+        push!(data.ham_l2,v[5])
+        push!(data.scalar_constraint_l2,v[6]); push!(data.horizon_error,v[7])
+        push!(data.horizon_preprojection,v[8])
     end
     # Observer rows are matched to Config.observers by their J_obs value.
     rows=0

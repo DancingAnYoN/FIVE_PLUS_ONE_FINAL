@@ -16,7 +16,9 @@ function write_reference(data, dir)
     open(joinpath(dir, "series.csv"), "w") do io
         println(io, "t,f,M_outer,phi_J10,phi_J30,phi_J50")
         for i in eachindex(data.times)
-            row = (data.times[i], data.shifts[i], data.masses_out[i],
+            # Column 3 held the outer Misner–Sharp mass of the old solver; the
+            # current solver has no mass function, so it is written as NaN.
+            row = (data.times[i], data.shifts[i], NaN,
                    (s[i] for s in data.signals)...)
             println(io, join((@sprintf("%.17g", x) for x in row), ","))
         end

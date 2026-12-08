@@ -14,7 +14,7 @@ using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Grid: radial_grid
 using ..FiniteDifferences: deriv4!, ko6!
 using ..Geometry: tangherlini_fields, fdot_horizon, nsph
-using ..Constraints: integrate_mass!, reconstruct_A!
+using ..Constraints: integrate_a!, reconstruct_A!
 using ..ScalarField: scalar_rhs!
 using ..EinsteinEquations: B_rhs!
 using ..InitialData: initial_data
@@ -50,8 +50,9 @@ end
 
 """Solve the Hamiltonian and momentum constraints at a time slice/RK4 stage.
 
-The spatial Hamiltonian ODE is solved via the Misner--Sharp mass parameter, starting
-at the exact apparent-horizon boundary μ(r_h)=J_h^(D-3). Momentum constraint
+The Hamiltonian constraint (with A eliminated through the momentum
+constraint) is integrated as a radial ODE for a, starting at the exact
+apparent-horizon value a_h = 1/(J_h B_h) (aJB = 1). No mass function is used. Momentum constraint
 reconstructs A pointwise when RHS is evaluated. The incoming outer scalar
 characteristic is iterated with the constraint solve to remove the local
 boundary inconsistency present in a single pass.
@@ -68,14 +69,16 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
     last_a = NaN
     last_pi = NaN
     converged = false
-    # The two projections are coupled: the outer Π enters the mass integral
+    # The two projections are coupled: the outer Π enters the a integration
     # (and hence a at r_max), and a at r_max enters the outer scalar condition.
     # Alternate them until the outer values stop changing. Only a on the last
     # two rows depends on the outer Π, so the sweep up to row n-2 is done once
-    # and each iteration redoes the last two intervals from the stored mass.
-    m_tail = integrate_mass!(u, f, p, r, 1, n-2, J_h^(nsph(p)-1))
+    # and each iteration redoes the last two intervals from the stored a.
+    dB = deriv4!(zeros(n), u[:,IB], p.dr)   # B is not changed by the projection
+    u[1,IA] = 1/(J_h*u[1,IB])               # horizon: aJB = 1
+    integrate_a!(u, f, p, r, dB, 1, n-2)
     for _ in 1:12
-        integrate_mass!(u, f, p, r, n-2, n, m_tail)
+        integrate_a!(u, f, p, r, dB, n-2, n)
         outer_projection!(u, f, p, r)
         a = u[end,IA]
         pi = u[end,IPI]
@@ -83,7 +86,7 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
            abs(a-last_a) <= 2e-12*max(1.0,abs(a)) &&
            abs(pi-last_pi) <= 2e-12*max(1.0,abs(pi))
             # The next Hamiltonian pass changes only floating point noise.
-            integrate_mass!(u, f, p, r, n-2, n, m_tail)
+            integrate_a!(u, f, p, r, dB, n-2, n)
             converged = true
             break
         end
@@ -92,7 +95,7 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
     converged || error("Outer Sommerfeld/Hamiltonian projection did not converge")
     horizon_error = u[1,IA]*J_h*u[1,IB] - 1
     abs(horizon_error) < 1e-10 ||
-        error("Horizon mass boundary and a*J*B=1 inconsistent: $horizon_error")
+        error("Horizon boundary value and a*J*B=1 inconsistent: $horizon_error")
     return nothing
 end
 
@@ -219,16 +222,12 @@ function run_evolution(p::Config;verbose::Bool=true)
     project! = (x,shift)->project_constraints!(x,shift,p,r)
     prior_residual = (x,shift)->x[1,IA]*(r[1]+shift)*x[1,IB]-1
     diag0=diagnostics(u,f,r,p)
-    outer_mass0=diag0.M_out
-    # Fail-fast tolerance for unphysical horizon growth (not an error estimate).
-    budget_tol=max(p.mass_budget_fraction*p.M0,
-                   0.1*max(0.0,outer_mass0-p.M0))
     data=RunData(p,r,u)
     store_sample!(data,0.0,u,f)
     store_frame!(data,0.0,u,f)
     if verbose
-        @printf("MMIEF (D=%d): N=%d dr=%g tmax=%g | M_out=%1.9g H_L2=%.3e\n",
-                p.dimension,length(r),p.dr,p.tmax,outer_mass0,diag0.ham_l2)
+        @printf("MMIEF (D=%d): N=%d dr=%g tmax=%g | H_L2=%.3e\n",
+                p.dimension,length(r),p.dr,p.tmax,diag0.ham_l2)
     end
     t=0.0; step=0
     next_sample=p.output_dt
@@ -252,10 +251,6 @@ function run_evolution(p::Config;verbose::Bool=true)
         t+=dt; step+=1
         if !isfinite(f) || any(x->!isfinite(x),u)
             error("Nonfinite solution at time $t; reduce the amplitude or the Courant number")
-        end
-        if p.check_mass_budget && (r[1]+f)/2 > outer_mass0+budget_tol
-            error(@sprintf("Horizon mass budget exceeded at t=%.6g: Mh=%.6g, initial outer mass=%.6g",
-                           t,(r[1]+f)/2,outer_mass0))
         end
         for Jobs in p.observers
             # This interpolator fails helpfully if the observer crosses the horizon.

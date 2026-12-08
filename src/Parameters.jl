@@ -16,12 +16,11 @@ const SECTIONS = Dict(
     "output"       => ("name", "plot"),
     "physics"      => ("dimension",),
     "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
-                       "cutoff_start", "cutoff_end", "kr_ansatz"),
+                       "cutoff", "cutoff_start", "cutoff_end", "kr_ansatz"),
     "grid"         => ("dr", "rmax"),
     "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
     "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
-    "numerics"     => ("ko_strength", "profile_stride",
-                       "check_mass_budget", "mass_budget_fraction"),
+    "numerics"     => ("ko_strength", "profile_stride"),
 )
 
 # rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J, r),
@@ -35,7 +34,7 @@ const AUTO_MIN_RMAX = 70.0
 
 Read a parameter file. Lengths and times are given in units of M0 and scaled
 by `M0` (every key except `dimension`, `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
-`profile_stride` and the mass-budget settings). Three keys are "auto" when
+`profile_stride`). Three keys are "auto" when
 they are missing or set to "auto":
 
 - `grid.rmax`: the smallest grid-aligned r_max >= max(tmax + max(J, r) + 10, 70),
@@ -104,8 +103,8 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     profile_stride = isauto(flat, "profile_stride") ?
         max(4, cld(N, 1000)) : flat["profile_stride"]
     profile_stride isa Integer || error("$path: \"profile_stride\" must be an integer or \"auto\"")
-    check = get(flat, "check_mass_budget", d.check_mass_budget)
-    check isa Bool || error("$path: \"check_mass_budget\" must be true or false")
+    cutoff = get(flat, "cutoff", d.cutoff)
+    cutoff isa Bool || error("$path: \"cutoff\" must be true or false")
     kr_ansatz = get(flat, "kr_ansatz", d.kr_ansatz)
     kr_ansatz isa AbstractString || error("$path: \"kr_ansatz\" must be a string")
     p = Config(dimension=Int(dimension), M0=M0, rmax=rmax, dr=dr,
@@ -114,12 +113,12 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                pulse_sigma=len("pulse_sigma", d.pulse_sigma),
                pulse_amplitude=number(flat, "pulse_amplitude", d.pulse_amplitude, path),
                cutoff_start=len("cutoff_start", d.cutoff_start),
-               cutoff_end=len("cutoff_end", d.cutoff_end), kr_ansatz=String(kr_ansatz),
+               cutoff_end=len("cutoff_end", d.cutoff_end), cutoff=cutoff,
+               kr_ansatz=String(kr_ansatz),
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
                output_dt=len("output_dt", d.output_dt),
                snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),
-               observers=observers, observers_r=observers_r, check_mass_budget=check,
-               mass_budget_fraction=number(flat, "mass_budget_fraction", d.mass_budget_fraction, path))
+               observers=observers, observers_r=observers_r)
     check_config(p)
     allunique(observers) || error("$path: observer radii J must be distinct")
     allunique(observers_r) || error("$path: observer radii r must be distinct")

@@ -21,7 +21,9 @@ function check_config(p::Config)
     p.tmax > 0 && p.output_dt > 0 && p.snapshot_dt > 0 || error("Invalid time settings")
     p.pulse_sigma > 0 && p.pulse_amplitude >= 0 || error("Invalid pulse")
     # The cutoff keeps the scalar field exactly zero at the horizon initially.
-    rh < p.cutoff_start < p.cutoff_end < p.pulse_r0 || error("Cutoff must lie between horizon and pulse")
+    !p.cutoff || rh < p.cutoff_start < p.cutoff_end < p.pulse_r0 ||
+        error("Cutoff must lie between horizon and pulse")
+    p.cutoff || rh < p.pulse_r0 || error("The pulse must be centred outside the horizon")
     p.kr_ansatz in ("marsa_choptuik", "fortran") ||
         error("kr_ansatz must be \"marsa_choptuik\" or \"fortran\", got \"$(p.kr_ansatz)\"")
     # Initial check only: observers can still leave the grid later as f grows,
@@ -31,7 +33,6 @@ function check_config(p::Config)
         error("Coordinate-radius observers must satisfy 2M0 <= r <= rmax")
     0 <= p.ko_strength <= 0.15 || error("Use a small KO strength")
     p.profile_stride >= 1 || error("profile_stride must be positive")
-    p.mass_budget_fraction >= 0 || error("mass_budget_fraction must be nonnegative")
 end
 
 """Return the grid coordinates r_1 = 2*M0, ..., r_N = rmax after validating `p`."""

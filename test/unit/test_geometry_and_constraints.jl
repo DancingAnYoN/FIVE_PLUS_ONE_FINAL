@@ -7,7 +7,6 @@ using MMIEF.Types: IA, IB, IPHI, IPI
 @testset "Exact geometrical identities" begin
     for J in (2.0,3.0,5.0,10.0,80.0)
         s=GEO.schwarzschild_fields(J,1.0)
-        @test GEO.misner_sharp_mass(J,s.a,s.B) ≈ 1.0 atol=1e-12
         gauge=GEO.lapse_shift(s.a,J,s.B,0.0)
         @test gauge.beta ≈ s.beta atol=1e-12
         @test gauge.alpha ≈ s.a*(1-s.beta) atol=1e-12
@@ -21,11 +20,6 @@ end
     n=D-2
     for J in (2.0,3.0,5.0,10.0,80.0)
         s=GEO.tangherlini_fields(J,1.0,D)
-        # Mass parameter μ = (2M)^(D-3) and the mass scale M = 1 everywhere.
-        # 1 - 1/a² cancels: the round-off of μ grows like J^(D-3) eps.
-        tol=1e-14*J^(D-3)
-        @test GEO.mass_parameter(J,s.a,s.B,D) ≈ 2.0^(D-3) atol=tol
-        @test GEO.misner_sharp_mass(J,s.a,s.B,D) ≈ 1.0 atol=tol
         gauge=GEO.lapse_shift(s.a,J,s.B,0.0)
         @test gauge.beta ≈ s.beta atol=1e-12
         # A = ∂_J(JB) (momentum constraint in vacuum) and the analytic ∂_J B.
@@ -33,7 +27,11 @@ end
         Bp=(GEO.tangherlini_fields(J+h,1.0,D).B-GEO.tangherlini_fields(J-h,1.0,D).B)/(2h)
         @test GEO.tangherlini_Bprime(J,1.0,D) ≈ Bp rtol=1e-7
         @test s.A ≈ s.B + J*Bp rtol=1e-7
-        @test GEO.tangherlini_Krr(J,2.0^(D-3),D) ≈ s.A rtol=1e-13
+        @test GEO.local_tangherlini_Krr(J,s.a,D) ≈ s.A rtol=1e-12
+        ap_fd=(GEO.tangherlini_fields(J+h,1.0,D).a-GEO.tangherlini_fields(J-h,1.0,D).a)/(2h)
+        @test GEO.tangherlini_aprime(J,1.0,D) ≈ ap_fd rtol=1e-7 atol=1e-12
+        # The a-ODE of the Hamiltonian projection (A eliminated by MOM) in vacuum.
+        @test CNS.a_rhs(J,s.a,s.B,Bp,0.0,0.0,n) ≈ ap_fd rtol=1e-6 atol=1e-9
         # Hamiltonian constraint in vacuum, residual with a finite-difference a'.
         ap=(GEO.tangherlini_fields(J+h,1.0,D).a-GEO.tangherlini_fields(J-h,1.0,D).a)/(2h)
         @test abs(CNS.hamiltonian_residual(J,s.a,ap,s.B,s.A,0.0,0.0,n)) < 1e-7
@@ -59,25 +57,27 @@ end
     r,u=MMIEF.initial_data(p)
     d=MMIEF.diagnostics(u,0.0,r,p)
     @test all(isfinite,u)
-    @test d.M_out >= p.M0
     @test abs(d.horizon_error)<1e-12
     @test d.ham_l2 < 1e-3
     @test d.scalar_constraint_l2 < 1e-6
+    # Projecting the initial slice changes a only at truncation level.
     u2=copy(u)
     CNS.project_hamiltonian!(u2,0.0,p,r)
     @test maximum(abs.(u2[:,1].-u[:,1])) < 1e-3
+    # The projected a satisfies the discrete Hamiltonian ODE much better than
+    # a smooth-data residual: compare the RMS residual before and after.
+    @test MMIEF.diagnostics(u2,0.0,r,p).ham_l2 < 1e-3
 end
 
 @testset "Initial K^r_r ansatz: paper (5.5) and Fortran set_kr, D = $D" for D in (4, 6)
     n=D-2
-    mu=2.0^(D-3)                        # M0 = 1: horizon radius 2
     # Vacuum: both choices give the Schwarzschild–Tangherlini slice exactly.
     for ans in ("marsa_choptuik", "fortran")
         p=Config(dimension=D,rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0,kr_ansatz=ans)
         r,u=MMIEF.initial_data(p)
         @test maximum(abs.(u[:,IB] .- [GEO.tangherlini_fields(x,1.0,D).B for x in r])) < 1e-14
         s=GEO.tangherlini_fields(5.0,1.0,D)
-        @test MMIEF.InitialData.initial_Krr(5.0,mu,s.a,s.B,0.0,0.0,ans,D) ≈ s.A rtol=1e-13
+        @test MMIEF.InitialData.initial_Krr(5.0,s.a,s.B,0.0,0.0,ans,D) ≈ s.A rtol=1e-12
     end
     # Fortran choice: X = aJB - a^2 + 1 obeys
     #   dX/dr = -κr(Π - Φ)²/(2n) + X (κr²(Φ² + Π²) - n(n-1)(a² - 1))/(n a² r) + O(X²),

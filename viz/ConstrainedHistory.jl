@@ -33,8 +33,6 @@ function plot_constraint_solved_history(data::RunData;
         lines!(ax2,T,log10.(abs.(y).+1e-300);color=color,linewidth=2,label=name)
     end
     lines!(ax3,t,data.masses_h ./ M;label="Horizon",linewidth=2.4,color=:firebrick)
-    lines!(ax3,t,data.masses_out ./ M;label="Outer Misner–Sharp mass",
-           linestyle=:dash,linewidth=2.0,color=:slategray)
     # "L₂" labels are RMS values from Diagnostics; 1e-25 avoids log10(0).
     lines!(ax4,t,log10.(abs.(data.ham_l2).+1e-25);
            label="Hamiltonian L₂",linewidth=2.0,color=:dodgerblue)

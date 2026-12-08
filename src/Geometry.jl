@@ -1,13 +1,12 @@
-# Gauge reconstruction, exact Schwarzschild–Tangherlini data, the mass
-# function and the horizon-locking law, in D >= 4 spacetime dimensions with
+# Gauge reconstruction, exact Schwarzschild–Tangherlini data and the
+# horizon-locking law, in D >= 4 spacetime dimensions with
 # J = r + f(t). n = D - 2 is the dimension of the symmetry spheres S^n;
 # kappa_D = 8 pi G_D with G_D = 1. D = 6 is the 5+1 system, D = 4 the original 3+1 one.
 module Geometry
 using ..Types: Config, IA, IB, IPHI, IPI
-export KAPPA, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_Krr,
-       schwarzschild_fields, schwarzschild_Bprime, fdot_horizon,
-       lapse_shift, mass_parameter, mass_radius, misner_sharp_mass,
-       mmief_outgoing_delay
+export KAPPA, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime,
+       local_tangherlini_Krr, schwarzschild_fields, schwarzschild_Bprime,
+       fdot_horizon, lapse_shift, mmief_outgoing_delay
 
 """Einstein coupling κ_D = 8π G_D, with G_D = 1."""
 const KAPPA = 8π
@@ -54,15 +53,25 @@ Used by `InitialData` to integrate only the deviation δB = B - B_vac.
 end
 
 """
-    tangherlini_Krr(r, mu, D) -> A = K^r_r of a Tangherlini slice with mass parameter mu
-
-A = -(n-1)h(2+h)/(2r(1+h)^{3/2}) with h = mu/r^(D-3). In D = 4 (mu = 2m) this is
-Eq. (5.5) of Marsa & Choptuik, -2m(r+m)/[r(r+2m)]^{3/2}.
+Analytic radial derivative of the Tangherlini a = √(1+h): ∂_J a = -(n-1)h/(2J√(1+h)).
 """
-@inline function tangherlini_Krr(r::Float64, mu::Float64, D::Int)
+@inline function tangherlini_aprime(r::Float64, M::Float64, D::Int)
     n = D - 2
-    h = mu/r^(n-1)
-    return -(n-1)*h*(2+h)/(2r*(1+h)*sqrt(1+h))
+    h = (2M/r)^(n-1)
+    return -(n-1)*h/(2r*sqrt(1+h))
+end
+
+"""
+    local_tangherlini_Krr(r, a, D) -> A
+
+K^r_r of a Tangherlini IEF slice written through the local radial metric:
+there a² = 1 + h, so A_T = -(n-1)h(2+h)/(2r(1+h)^{3/2}) = -(n-1)(a⁴-1)/(2r a³).
+Used as the initial-data ansatz with the local a; in D = 4 it is Eq. (5.5) of
+Marsa & Choptuik with the local mass m replaced by r(a²-1)/2 (no mass function).
+"""
+@inline function local_tangherlini_Krr(r::Float64, a::Float64, D::Int)
+    n = D - 2
+    return -(n-1)*(a^4-1)/(2r*a^3)
 end
 
 # D = 4 names kept for the 3+1 scripts and tests.
@@ -88,34 +97,6 @@ function lapse_shift(a::Real,J::Real,B::Real,fdot::Real)
     alpha>0 || error("Nonpositive lapse")
     return (alpha=alpha,beta=beta)
 end
-
-"""
-    mass_parameter(J, a, B, D) -> μ
-
-Misner–Sharp mass parameter in D dimensions,
-μ = J^(D-3)(1 - g^{μν}∂_μJ ∂_νJ) = J^(D-3)(1 - 1/a² + J²B²), using ∂_r J = 1.
-Tangherlini has μ constant (F = 1 - μ/J^(D-3)); an apparent horizon (aJB = 1)
-has μ = J^(D-3). In D = 4, μ = 2m.
-"""
-@inline mass_parameter(J,a,B,D::Int) = J^(D-3)*(1-1/a^2+(J*B)^2)
-
-"""
-    mass_radius(mu, D) -> μ^(1/(D-3))
-
-Areal radius of the horizon of a Tangherlini hole with mass parameter μ
-(sign-preserving, so a slightly negative μ from round-off stays finite).
-"""
-@inline mass_radius(mu, D::Int) = D == 4 ? mu : sign(mu)*abs(mu)^(1/(D-3))
-
-"""
-    misner_sharp_mass(J, a, B[, D=4]) -> M = μ^(1/(D-3))/2
-
-Mass in the units of the run: half the horizon radius of the Tangherlini hole
-with the local mass parameter μ. In D = 4 this is the Misner–Sharp mass
-m = (J/2)(1 - 1/a² + J²B²); an apparent horizon has M = J/2 in every D.
-For the ADM-normalised mass, M_ADM = (D-2) Ω_{D-2} μ/(16π).
-"""
-@inline misner_sharp_mass(J,a,B,D::Int=4) = mass_radius(mass_parameter(J,a,B,D), D)/2
 
 """
 Horizon-locked coordinate growth rate,

@@ -21,6 +21,7 @@ Base.@kwdef struct Config
     pulse_amplitude::Float64 = 1e-4  # amplitude ε; 0 gives a vacuum Schwarzschild–Tangherlini run
     cutoff_start::Float64 = 6.0    # pulse is exactly zero for r <= cutoff_start ...
     cutoff_end::Float64 = 9.0      # ... and unmodified for r >= cutoff_end
+    cutoff::Bool = true            # false: plain Gaussian, no cutoff (cutoff_start/end unused)
     # Initial K^r_r: "marsa_choptuik" = Eq. (5.5) of the paper; "fortran" = set_kr
     # of fortran_three_plus_one (see InitialData.jl and EQUATIONS.md).
     kr_ansatz::String = "marsa_choptuik"
@@ -30,11 +31,6 @@ Base.@kwdef struct Config
     profile_stride::Int = 4        # snapshots keep every profile_stride-th grid point
     observers::Vector{Float64} = [10.0, 30.0, 50.0]  # fixed areal radii J_obs (absolute values)
     observers_r::Vector{Float64} = Float64[]  # fixed grid coordinates r_obs (absolute values)
-    # Fail early when the horizon mass exceeds the initial outer mass by
-    # far more than can be attributed to truncation error. A weak, isolated
-    # ingoing pulse cannot increase the BH mass by many solar/geometric units.
-    check_mass_budget::Bool = true
-    mass_budget_fraction::Float64 = 0.01
 end
 
 # Column indices of the state matrix u[i, column], row i = grid point r_i:
