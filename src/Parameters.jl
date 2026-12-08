@@ -8,7 +8,7 @@ using Printf, TOML
 using ..Types: Config
 using ..Grid: check_config
 using ..DataOutput: waveform_filename, waveform_filename_r
-export read_parameters, warn_outer_boundary
+export read_parameters, warn_outer_boundary, warn_cutoff
 
 # Table => keys allowed in it. Except where noted, a key is the `Config` field
 # of the same name (see src/Types.jl).
@@ -125,6 +125,29 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     allunique(waveform_filename.(observers)) && allunique(waveform_filename_r.(observers_r)) ||
         error("$path: observer radii are too close: they share a phi_J<J>.csv or phi_r<r>.csv file name")
     return p
+end
+
+"""
+Warn when the optional C∞ cutoff overlaps the Gaussian pulse.
+
+The cutoff χ is not analytic: its Fourier spectrum falls off only like
+exp(-c√(k w)), so where it multiplies a non-negligible part of the pulse it
+adds high-frequency content that the grid cannot resolve. In D = 6, where the
+physical late-time signal is very small, this content dominates after the
+ringdown (sign flips at the output cadence). Warn if the Gaussian at
+cutoff_end exceeds 1e-12 of its peak.
+"""
+function warn_cutoff(p::Config)
+    p.cutoff || return nothing
+    g = exp(-((p.cutoff_end - p.pulse_r0)/p.pulse_sigma)^2)
+    if g > 1e-12
+        @printf("""
+        WARNING: the cutoff (%g to %g M0) cuts into the pulse (r0 = %g, sigma = %g M0):
+                 the Gaussian there is %.1e of its peak. The cutoff then injects
+                 unresolved high-frequency noise. Use cutoff = false or move the cutoff.
+        """, p.cutoff_start/p.M0, p.cutoff_end/p.M0, p.pulse_r0/p.M0, p.pulse_sigma/p.M0, g)
+    end
+    return nothing
 end
 
 """

@@ -21,7 +21,10 @@ Base.@kwdef struct Config
     pulse_amplitude::Float64 = 1e-4  # amplitude ε; 0 gives a vacuum Schwarzschild–Tangherlini run
     cutoff_start::Float64 = 6.0    # pulse is exactly zero for r <= cutoff_start ...
     cutoff_end::Float64 = 9.0      # ... and unmodified for r >= cutoff_end
-    cutoff::Bool = true            # false: plain Gaussian, no cutoff (cutoff_start/end unused)
+    # true: multiply the Gaussian by a C∞ cutoff χ that is 0 for r <= cutoff_start.
+    # Off by default: χ is not analytic, so where it overlaps the pulse it adds
+    # unresolved high-frequency content (see VALIDATION.md).
+    cutoff::Bool = false
     # Initial K^r_r: "marsa_choptuik" = Eq. (5.5) of the paper; "fortran" = set_kr
     # of fortran_three_plus_one (see InitialData.jl and EQUATIONS.md).
     kr_ansatz::String = "marsa_choptuik"

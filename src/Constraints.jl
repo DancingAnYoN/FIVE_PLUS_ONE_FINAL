@@ -8,9 +8,9 @@
 # function (Misner–Sharp or other) is used.
 module Constraints
 using ..Types: Config, IA, IB, IPHI, IPI
-using ..Geometry: KAPPA, nsph
+using ..Geometry: KAPPA, nsph, tangherlini_fields, tangherlini_Bprime
 using ..FiniteDifferences: deriv4!
-export a_rhs, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
+export a_rhs, split_dB!, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
 """
 Momentum constraint reconstruction of radial extrinsic curvature.
 
@@ -35,6 +35,29 @@ residual is not zero by construction.
 @inline function hamiltonian_residual(J,a,ap,B,A,Phi,Pi,n::Int)
     return ap+(n-1)*(a^3-a)/(2J)+(a^3*J/2)*B*(2*A+(n-1)*B)-KAPPA/(2n)*J*a*(Phi^2+Pi^2)
 end
+"""
+    split_dB!(dB, tmp, B, r, f, p) -> dB
+
+∂_r B with the Schwarzschild–Tangherlini part (horizon radius 2M0, at J = r + f)
+differentiated analytically and only the remainder B - B_T by finite
+differences: ∂_r B = B_T'(J) + D_r(B - B_T). In D = 6 the vacuum B ~ (2M0)³/J⁴
+is steep near the horizon and the plain fourth-order stencil is off by ~1e-3
+at dr = 0.25; the split form is exact for the vacuum part. The Hamiltonian
+projection and the momentum constraint use the same ∂_r B. `tmp` is scratch.
+"""
+function split_dB!(dB::AbstractVector{Float64}, tmp::AbstractVector{Float64},
+                   B::AbstractVector{Float64}, r::Vector{Float64}, f::Float64, p::Config)
+    D = p.dimension
+    @inbounds for i in eachindex(r)
+        tmp[i] = B[i] - tangherlini_fields(r[i]+f, p.M0, D).B
+    end
+    deriv4!(dB, tmp, p.dr)
+    @inbounds for i in eachindex(r)
+        dB[i] += tangherlini_Bprime(r[i]+f, p.M0, D)
+    end
+    return dB
+end
+
 """
     a_rhs(J, a, B, dB, Phi, Pi, n) -> ∂_r a
 
@@ -63,12 +86,12 @@ end
 Project the Hamiltonian constraint by integrating ∂_r a (`a_rhs`) outward from
 the apparent horizon, where aJB = 1 fixes a_h = 1/(J_h B_h).
 
-`dB` must be the discrete ∂_r B of the current B (the same array the momentum
-constraint uses for A). Only column `a` is overwritten; B, Φ, Π are inputs.
+`dB` must be the discrete ∂_r B of the current B (`split_dB!`, the same array
+the momentum constraint uses for A). Only column `a` is overwritten; B, Φ, Π are inputs.
 """
 function project_hamiltonian!(u::Matrix{Float64}, f::Float64,
                               p::Config, r::Vector{Float64},
-                              dB::Vector{Float64}=deriv4!(zeros(length(r)), u[:,IB], p.dr))
+                              dB::Vector{Float64}=split_dB!(zeros(length(r)), zeros(length(r)), u[:,IB], r, f, p))
     u[1,IA] = 1/((r[1]+f)*u[1,IB])            # horizon: aJB = 1
     integrate_a!(u, f, p, r, dB, 1, length(r))
     return nothing

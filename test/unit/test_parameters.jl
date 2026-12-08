@@ -36,6 +36,9 @@ using MMIEF
         @test read_parameters(file("[physics]\ndimension = 4\n"))[1].dimension == 4
         @test_throws ErrorException read_parameters(file("[physics]\ndimension = 3\n"))
         @test_throws ErrorException read_parameters(file("[physics]\ndimension = 6.0\n"))
+        # Pulse cutoff: off by default.
+        @test read_parameters(file(""))[1].cutoff == false
+        @test read_parameters(file("[initial_data]\ncutoff = true\n"))[1].cutoff == true
     end
 end
 

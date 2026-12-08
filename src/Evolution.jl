@@ -14,7 +14,7 @@ using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Grid: radial_grid
 using ..FiniteDifferences: deriv4!, ko6!
 using ..Geometry: tangherlini_fields, fdot_horizon, nsph
-using ..Constraints: integrate_a!, reconstruct_A!
+using ..Constraints: integrate_a!, reconstruct_A!, split_dB!
 using ..ScalarField: scalar_rhs!
 using ..EinsteinEquations: B_rhs!
 using ..InitialData: initial_data
@@ -33,7 +33,7 @@ mutable struct Workspace
     J::Vector{Float64}          # areal radius r + f
     A::Vector{Float64}          # K^r_r from the momentum constraint
     beta::Vector{Float64}       # shift β
-    dB::Vector{Float64}         # ∂_r B
+    dB::Vector{Float64}         # ∂_r B (split: analytic Tangherlini part + FD remainder)
     dPhi::Vector{Float64}       # ∂_r Φ
     dBeta::Vector{Float64}      # ∂_r β
     dFFlux::Vector{Float64}     # ∂_r[βΦ + (1-β)Π]
@@ -41,10 +41,11 @@ mutable struct Workspace
     fFlux::Vector{Float64}      # βΦ + (1-β)Π  (= ∂_t φ)
     pFlux::Vector{Float64}      # Jⁿ(βΠ + (1-β)Φ)
     vacuum_B_rhs::Vector{Float64}  # discrete Tangherlini ∂_t B (well-balancing)
+    tmp::Vector{Float64}        # scratch
 end
 
 function Workspace(r::Vector{Float64})
-    arrays = [zeros(length(r)) for _ in 1:11]
+    arrays = [zeros(length(r)) for _ in 1:12]
     return Workspace(r, arrays...)
 end
 
@@ -74,7 +75,7 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
     # Alternate them until the outer values stop changing. Only a on the last
     # two rows depends on the outer Π, so the sweep up to row n-2 is done once
     # and each iteration redoes the last two intervals from the stored a.
-    dB = deriv4!(zeros(n), u[:,IB], p.dr)   # B is not changed by the projection
+    dB = split_dB!(zeros(n), zeros(n), u[:,IB], r, f, p)   # B is not changed by the projection
     u[1,IA] = 1/(J_h*u[1,IB])               # horizon: aJB = 1
     integrate_a!(u, f, p, r, dB, 1, n-2)
     for _ in 1:12
@@ -117,7 +118,7 @@ function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
         B = u[:,IB]
         Phi = u[:,IPHI]
         Pi = u[:,IPI]
-        deriv4!(w.dB,B,p.dr)
+        split_dB!(w.dB,w.tmp,B,w.r,f,p)
         deriv4!(w.dPhi,Phi,p.dr)
         fd=fdot_horizon(u,f,p)
         (isfinite(fd) && 0 <= fd < 1) ||

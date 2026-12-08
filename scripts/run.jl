@@ -33,6 +33,7 @@ function run_file(path::AbstractString; plot::Union{Nothing,Bool}=nothing)
             join([@sprintf("%g", J/p.M0) for J in p.observers], ", "),
             join([@sprintf("%g", x/p.M0) for x in p.observers_r], ", "))
     warn_outer_boundary(p)
+    warn_cutoff(p)
     isdir(outdir) && println("  overwriting the run files in existing ", outdir)
     data = run_evolution(p)
     saved = save_run(data, outdir)
