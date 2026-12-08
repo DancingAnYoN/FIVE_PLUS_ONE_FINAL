@@ -1,0 +1,30 @@
+# Float128 (IEEE quad) rerun of the t = 1000 M0 case: pulse at r0 = 10 M0,
+# field recorded at J = 30 M0 and r = 30 M0, dr = 0.125 (converged against
+# dr = 0.05 in Float64).
+# rmax = 560: a signal reflected at the outer boundary reaches J = 30 no
+# earlier than t ≈ 2*560 - 10 - 30 = 1080 > tmax. (Quad precision is ~50x
+# slower; rmax = 1040 would not fit in GitHub's 6 h job limit.)
+#   julia --project=. scripts/run.jl params/T1000_r0_10_obs30_f128.toml
+[output]
+name = "T1000_r0_10_obs30_f128"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 560.0
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float128"
