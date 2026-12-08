@@ -9,23 +9,46 @@ on:
         description: "Parameter file, relative to the repository root"
         required: true
         default: "params/example.toml"
+      wall_limit:
+        description: "Seconds of evolution per job before checkpointing"
+        required: false
+        default: "19800"
 
 jobs:
   part1:
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 1, resume: false, wall_limit: 19800}
+    with:
+      params: "${{ inputs.params }}"
+      part: 1
+      resume: false
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
   part2:
     needs: part1
     if: ${{ needs.part1.outputs.done != 'true' }}
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 2, prev: 1, resume: true, wall_limit: 19800}
+    with:
+      params: "${{ inputs.params }}"
+      part: 2
+      prev: 1
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
   part3:
     needs: part2
     if: ${{ needs.part2.outputs.done != 'true' }}
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 3, prev: 2, resume: true, wall_limit: 19800}
+    with:
+      params: "${{ inputs.params }}"
+      part: 3
+      prev: 2
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
   part4:
     needs: part3
     if: ${{ needs.part3.outputs.done != 'true' }}
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 4, prev: 3, resume: true, wall_limit: 19800}
+    with:
+      params: "${{ inputs.params }}"
+      part: 4
+      prev: 3
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
