@@ -1,0 +1,25 @@
+# Test of run_long.yml: short Float128 run, split into pieces with a small wall_limit.
+
+[output]
+name = "chain_test"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 1040.0
+
+[time]
+tmax = 6.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float128"

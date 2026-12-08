@@ -370,7 +370,7 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
             next_report+=25*p.M0
             flush(stdout)
         end
-        if time()-wall_start > wall_limit && t < p.tmax-1e-12
+        if time()-wall_start >= wall_limit && t < p.tmax-1e-12
             write_checkpoint(checkpoint,p,t,f,u,step)
             verbose && @printf("Wall-clock limit reached: checkpoint at t/M0=%.6f written to %s\n",
                                Float64(t/p.M0),checkpoint)
