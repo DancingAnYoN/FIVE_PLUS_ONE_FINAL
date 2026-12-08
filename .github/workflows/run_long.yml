@@ -18,14 +18,14 @@ jobs:
     needs: part1
     if: ${{ needs.part1.outputs.done != 'true' }}
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 2, resume: true, wall_limit: 19800}
+    with: {params: "${{ inputs.params }}", part: 2, prev: 1, resume: true, wall_limit: 19800}
   part3:
     needs: part2
     if: ${{ needs.part2.outputs.done != 'true' }}
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 3, resume: true, wall_limit: 19800}
+    with: {params: "${{ inputs.params }}", part: 3, prev: 2, resume: true, wall_limit: 19800}
   part4:
     needs: part3
     if: ${{ needs.part3.outputs.done != 'true' }}
     uses: ./.github/workflows/run_part.yml
-    with: {params: "${{ inputs.params }}", part: 4, resume: true, wall_limit: 19800}
+    with: {params: "${{ inputs.params }}", part: 4, prev: 3, resume: true, wall_limit: 19800}

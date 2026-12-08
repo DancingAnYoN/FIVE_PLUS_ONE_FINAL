@@ -8,6 +8,7 @@ on:
     inputs:
       params: {required: true, type: string}
       part: {required: true, type: number}
+      prev: {required: false, type: number, default: 0}
       resume: {required: true, type: boolean}
       wall_limit: {required: true, type: number}
     outputs:
@@ -30,7 +31,7 @@ jobs:
       - if: ${{ inputs.resume }}
         uses: actions/download-artifact@v4
         with:
-          name: checkpoint-${{ inputs.part - 1 }}
+          name: checkpoint-${{ inputs.prev }}
           path: ckpt_in/
       - name: Run
         shell: bash
