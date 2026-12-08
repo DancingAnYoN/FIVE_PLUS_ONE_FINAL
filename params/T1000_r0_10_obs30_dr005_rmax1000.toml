@@ -1,6 +1,6 @@
 # Fine-grid version (dr = 0.05, rmax = 1000 M0) of the 5+1 run requested 2026-12-08:
 # field recorded at areal radius J = 30 M0 and at grid coordinate r = 30 M0.
-#   julia --project=. scripts/run.jl params/T1000_r0_10_obs30.toml
+#   julia --project=. scripts/run.jl params/T1000_r0_10_obs30_dr005_rmax1000.toml
 [output]
 name = "T1000_r0_10_obs30_dr005_rmax1000"
 
