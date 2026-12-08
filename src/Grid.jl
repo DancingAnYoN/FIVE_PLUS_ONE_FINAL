@@ -9,6 +9,7 @@ export check_config, radial_grid
 """Validate a `Config` before a grid is built; throws on the first violated assumption."""
 function check_config(p::Config)
     rh = 2*p.M0
+    p.dimension >= 4 || error("dimension (spacetime dimension D) must be an integer >= 4")
     p.M0 > 0 || error("M0 must be positive")
     # Enough points for the 5-point stencils and the 7-point KO filter.
     p.dr > 0 && p.rmax > rh + 12*p.dr || error("Invalid radial grid")

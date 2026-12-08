@@ -32,6 +32,8 @@ function qnm_check(run_directory::AbstractString="results/example")
     run_dir = abspath(run_directory)
     data = MMIEF.load_run(run_dir)
     p = data.settings
+    p.dimension == 4 || error("The reference QNM (M_f ω = 0.110455 - 0.104896 i) is the D = 4 " *
+        "Schwarzschild one; this run has D = $(p.dimension). No D-dimensional reference is implemented.")
     M0 = p.M0
     # Final horizon mass sets the reference frequency scale.
     Mf = data.masses_h[end]

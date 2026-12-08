@@ -2,17 +2,23 @@
 module Types
 export Config, IA, IB, IPHI, IPI, IFIELD
 
-# Run configuration. Lengths and times are in geometrized units (G = c = 1);
+# Run configuration. Lengths and times are in geometrized units (G_D = c = 1);
 # the defaults assume M0 = 1, so they can also be read in units of M0.
+#
+# M0 is the length unit of the run: the initial apparent horizon has areal
+# radius r_h = 2*M0 in every dimension D. In D = 4 it is the Schwarzschild mass;
+# in D dimensions the Tangherlini mass parameter is mu0 = (2*M0)^(D-3)
+# (metric function F = 1 - mu/J^(D-3)), see EQUATIONS.md.
 Base.@kwdef struct Config
-    M0::Float64 = 1.0              # initial black-hole mass; horizon held at r_h = 2*M0
+    dimension::Int = 6             # spacetime dimension D = d + 1 >= 4 (6 = the 5+1 system)
+    M0::Float64 = 1.0              # length unit; horizon held at r_h = 2*M0
     rmax::Float64 = 600.0          # outer boundary in the grid coordinate r
     dr::Float64 = 0.25             # radial spacing; (rmax - 2*M0)/dr must be an integer
     cfl::Float64 = 0.125           # Courant number C = dt/dr (reduced if speeds exceed 1)
     tmax::Float64 = 400.0          # final coordinate time t
     pulse_r0::Float64 = 20.0       # centre r0 of the Gaussian scalar pulse
     pulse_sigma::Float64 = 2.0     # width σ in exp[-(r - r0)²/σ²]
-    pulse_amplitude::Float64 = 1e-4  # amplitude ε; 0 gives a vacuum Schwarzschild run
+    pulse_amplitude::Float64 = 1e-4  # amplitude ε; 0 gives a vacuum Schwarzschild–Tangherlini run
     cutoff_start::Float64 = 6.0    # pulse is exactly zero for r <= cutoff_start ...
     cutoff_end::Float64 = 9.0      # ... and unmodified for r >= cutoff_end
     # Initial K^r_r: "marsa_choptuik" = Eq. (5.5) of the paper; "fortran" = set_kr

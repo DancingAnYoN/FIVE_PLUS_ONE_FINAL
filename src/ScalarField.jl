@@ -37,16 +37,16 @@ Flux arrays and their derivatives are precomputed by the coupled RHS.
 With α/a = 1 - β substituted (MMIEF gauge):
 
     ∂_t Φ = ∂_r[βΦ + (1-β)Π]                          (dFFlux)
-    ∂_t Π = J⁻² ∂_r[J²(βΠ + (1-β)Φ)] - 2ḟ Π/J          (dPFlux)
+    ∂_t Π = J⁻ⁿ ∂_r[Jⁿ(βΠ + (1-β)Φ)] - nḟ Π/J          (dPFlux)
     ∂_t φ = βΦ + (1-β)Π                               (fFlux)
 
-The Π equation is the conservative form ∂_t(J²Π) = ∂_r[J²(βΠ + (1-β)Φ)]
-expanded with ∂_t J = ḟ (`fd`).
+with n = D - 2 (n = 4 for the 5+1 system). The Π equation is the conservative
+form ∂_t(JⁿΠ) = ∂_r[Jⁿ(βΠ + (1-β)Φ)] (PDF Eq. (126)) expanded with ∂_t J = ḟ (`fd`).
 """
-function scalar_rhs!(du, u, J, fd, dFFlux, dPFlux, fFlux)
+function scalar_rhs!(du, u, J, fd, dFFlux, dPFlux, fFlux, n::Int)
     @inbounds for i in eachindex(J)
         du[i,IPHI] = dFFlux[i]
-        du[i,IPI] = dPFlux[i]/J[i]^2 - 2*fd*u[i,IPI]/J[i]
+        du[i,IPI] = dPFlux[i]/J[i]^n - n*fd*u[i,IPI]/J[i]
         du[i,IFIELD] = fFlux[i]
     end
     return nothing

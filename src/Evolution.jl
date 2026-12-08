@@ -13,7 +13,7 @@ using Printf
 using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Grid: radial_grid
 using ..FiniteDifferences: deriv4!, ko6!
-using ..Geometry: schwarzschild_fields, fdot_horizon
+using ..Geometry: tangherlini_fields, fdot_horizon, nsph
 using ..Constraints: integrate_mass!, reconstruct_A!
 using ..ScalarField: scalar_rhs!
 using ..EinsteinEquations: B_rhs!
@@ -37,10 +37,10 @@ mutable struct Workspace
     dPhi::Vector{Float64}       # ∂_r Φ
     dBeta::Vector{Float64}      # ∂_r β
     dFFlux::Vector{Float64}     # ∂_r[βΦ + (1-β)Π]
-    dPFlux::Vector{Float64}     # ∂_r[J²(βΠ + (1-β)Φ)]
+    dPFlux::Vector{Float64}     # ∂_r[Jⁿ(βΠ + (1-β)Φ)], n = D-2
     fFlux::Vector{Float64}      # βΦ + (1-β)Π  (= ∂_t φ)
-    pFlux::Vector{Float64}      # J²(βΠ + (1-β)Φ)
-    vacuum_B_rhs::Vector{Float64}  # discrete Schwarzschild ∂_t B (well-balancing)
+    pFlux::Vector{Float64}      # Jⁿ(βΠ + (1-β)Φ)
+    vacuum_B_rhs::Vector{Float64}  # discrete Tangherlini ∂_t B (well-balancing)
 end
 
 function Workspace(r::Vector{Float64})
@@ -50,8 +50,8 @@ end
 
 """Solve the Hamiltonian and momentum constraints at a time slice/RK4 stage.
 
-The spatial Hamiltonian ODE is solved via the Misner--Sharp mass, starting
-at the exact apparent-horizon boundary m(r_h)=J_h/2. Momentum constraint
+The spatial Hamiltonian ODE is solved via the Misner--Sharp mass parameter, starting
+at the exact apparent-horizon boundary μ(r_h)=J_h^(D-3). Momentum constraint
 reconstructs A pointwise when RHS is evaluated. The incoming outer scalar
 characteristic is iterated with the constraint solve to remove the local
 boundary inconsistency present in a single pass.
@@ -73,7 +73,7 @@ function project_constraints!(u::Matrix{Float64}, f::Float64,
     # Alternate them until the outer values stop changing. Only a on the last
     # two rows depends on the outer Π, so the sweep up to row n-2 is done once
     # and each iteration redoes the last two intervals from the stored mass.
-    m_tail = integrate_mass!(u, f, p, r, 1, n-2, J_h/2)
+    m_tail = integrate_mass!(u, f, p, r, 1, n-2, J_h^(nsph(p)-1))
     for _ in 1:12
         integrate_mass!(u, f, p, r, n-2, n, m_tail)
         outer_projection!(u, f, p, r)
@@ -102,12 +102,13 @@ Column `a` has identically zero RHS; its value is freshly solved from the
 Hamiltonian constraint before each evaluation. `A` is obtained from the
 momentum constraint, not evolved. `f` uses horizon locking.
 
-The subtracted stationary Schwarzschild B residual is a discrete
+The subtracted stationary Schwarzschild–Tangherlini B residual is a discrete
 well-balancing correction, *not* an additional field equation.
 """
 function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
               p::Config,w::Workspace; well_balance::Bool=true)
     n = length(w.r)
+    ns = nsph(p)       # sphere dimension D - 2
     @views begin
         a = u[:,IA]
         B = u[:,IB]
@@ -127,7 +128,7 @@ function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
         end
         # A from the momentum constraint; then shift and scalar fluxes
         # (the lapse is never formed: α/a = 1-β).
-        reconstruct_A!(w.A,u,w.J,w.dB)
+        reconstruct_A!(w.A,u,w.J,w.dB,ns)
         @inbounds for i in 1:n
             Ji=w.J[i]
             q=a[i]*Ji*B[i]
@@ -136,16 +137,16 @@ function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
             b=(fd+q)/den
             w.beta[i]=b
             w.fFlux[i]=b*Phi[i]+(1-b)*Pi[i]
-            w.pFlux[i]=Ji^2*(b*Pi[i]+(1-b)*Phi[i])
+            w.pFlux[i]=Ji^ns*(b*Pi[i]+(1-b)*Phi[i])
         end
         deriv4!(w.dBeta,w.beta,p.dr)
         deriv4!(w.dFFlux,w.fFlux,p.dr)
         deriv4!(w.dPFlux,w.pFlux,p.dr)
         # Interior equations, KO dissipation, then the outer-boundary row.
-        B_rhs!(du,u,w.J,w.A,w.beta,w.dB,w.dBeta)
-        scalar_rhs!(du,u,w.J,fd,w.dFFlux,w.dPFlux,w.fFlux)
+        B_rhs!(du,u,w.J,w.A,w.beta,w.dB,w.dBeta,ns)
+        scalar_rhs!(du,u,w.J,fd,w.dFFlux,w.dPFlux,w.fFlux,ns)
         ko6!(du,u,p.dr,p.ko_strength)
-        outer_rhs!(du,u,w.J,w.beta,fd,w.dB,w.dPhi,w.dBeta)
+        outer_rhs!(du,u,w.J,w.beta,fd,w.dB,w.dPhi,w.dBeta,ns)
         # `a` is *always* constrained: no independent gravitational update.
         du[:,IA] .= 0.0
         if well_balance
@@ -157,20 +158,21 @@ function rhs!(du::Matrix{Float64},u::Matrix{Float64},f::Float64,
     end
 end
 
-# Exact Schwarzschild data (a, B) of mass M0 on the grid r; other columns zero.
-function schwarzschild_state(r::Vector{Float64}, M0::Float64)
+# Exact Schwarzschild–Tangherlini data (a, B) with horizon radius 2*M0 in D
+# dimensions on the grid r; other columns zero.
+function vacuum_state(r::Vector{Float64}, M0::Float64, D::Int)
     u=zeros(length(r),5)
     for i in eachindex(r)
-        s=schwarzschild_fields(r[i],M0)
+        s=tangherlini_fields(r[i],M0,D)
         u[i,IA]=s.a
         u[i,IB]=s.B
     end
     return u
 end
 
-"""Construct and cancel the stationary Schwarzschild discrete B residual."""
+"""Construct and cancel the stationary vacuum discrete B residual."""
 function set_vacuum_balance!(p::Config,w::Workspace)
-    u=schwarzschild_state(w.r,p.M0)
+    u=vacuum_state(w.r,p.M0,p.dimension)
     du=similar(u)
     project_constraints!(u,0.0,p,w.r)
     rhs!(du,u,0.0,p,w;well_balance=false)
@@ -180,13 +182,13 @@ end
 
 """
 Vacuum check of the RHS: returns `(maximum_rhs, fdot, horizon_error)` for
-exact Schwarzschild data. Well-balancing is on, so a near-zero `maximum_rhs`
+exact Schwarzschild–Tangherlini data in `dimension` D. Well-balancing is on, so a near-zero `maximum_rhs`
 checks the implementation, not the truncation error.
 """
-function vacuum_rhs(;dr::Float64=0.5, rmax::Float64=70.0)
-    p=Config(dr=dr,rmax=rmax,tmax=1.0,pulse_amplitude=0.0)
+function vacuum_rhs(;dr::Float64=0.5, rmax::Float64=70.0, dimension::Int=6)
+    p=Config(dimension=dimension,dr=dr,rmax=rmax,tmax=1.0,pulse_amplitude=0.0)
     r=radial_grid(p)
-    u=schwarzschild_state(r,p.M0)
+    u=vacuum_state(r,p.M0,p.dimension)
     w=Workspace(r)
     set_vacuum_balance!(p,w)
     project_constraints!(u,0.0,p,r)
@@ -196,7 +198,7 @@ function vacuum_rhs(;dr::Float64=0.5, rmax::Float64=70.0)
             horizon_error=u[1,IA]*r[1]*u[1,IB]-1)
 end
 
-"""Evolve the 3+1 Einstein--Klein--Gordon MMIEF system from `initial_data(p)`
+"""Evolve the D-dimensional (default 5+1) Einstein--Klein--Gordon MMIEF system from `initial_data(p)`
 to `p.tmax`.
 
 The freely advanced radial fields are B, Phi, Pi, phi; the scalar ODE is f.
@@ -225,8 +227,8 @@ function run_evolution(p::Config;verbose::Bool=true)
     store_sample!(data,0.0,u,f)
     store_frame!(data,0.0,u,f)
     if verbose
-        @printf("MMIEF: N=%d dr=%g tmax=%g | M_out=%1.9g H_L2=%.3e\n",
-                length(r),p.dr,p.tmax,outer_mass0,diag0.ham_l2)
+        @printf("MMIEF (D=%d): N=%d dr=%g tmax=%g | M_out=%1.9g H_L2=%.3e\n",
+                p.dimension,length(r),p.dr,p.tmax,outer_mass0,diag0.ham_l2)
     end
     t=0.0; step=0
     next_sample=p.output_dt

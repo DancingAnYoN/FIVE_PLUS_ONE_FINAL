@@ -14,6 +14,7 @@ export read_parameters, warn_outer_boundary
 # of the same name (see src/Types.jl).
 const SECTIONS = Dict(
     "output"       => ("name", "plot"),
+    "physics"      => ("dimension",),
     "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
                        "cutoff_start", "cutoff_end", "kr_ansatz"),
     "grid"         => ("dr", "rmax"),
@@ -33,7 +34,7 @@ const AUTO_MIN_RMAX = 70.0
     read_parameters(path) -> (p::Config, name::String, plot::Bool)
 
 Read a parameter file. Lengths and times are given in units of M0 and scaled
-by `M0` (every key except `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
+by `M0` (every key except `dimension`, `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
 `profile_stride` and the mass-budget settings). Three keys are "auto" when
 they are missing or set to "auto":
 
@@ -74,6 +75,9 @@ end
 
 function build_config(flat::Dict{String,Any}, path::AbstractString)
     d = Config()   # defaults
+    dimension = get(flat, "dimension", d.dimension)
+    (dimension isa Integer && !(dimension isa Bool) && dimension >= 4) ||
+        error("$path: \"dimension\" must be an integer >= 4 (6 for the 5+1 system), got $(repr(dimension))")
     M0 = number(flat, "M0", d.M0, path)
     len(key, default) = M0 * number(flat, key, default/d.M0, path)   # lengths, times in M0
     radii(key, default) = (x = get(flat, key, default); x isa Real ? [x] : x)
@@ -104,7 +108,7 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     check isa Bool || error("$path: \"check_mass_budget\" must be true or false")
     kr_ansatz = get(flat, "kr_ansatz", d.kr_ansatz)
     kr_ansatz isa AbstractString || error("$path: \"kr_ansatz\" must be a string")
-    p = Config(M0=M0, rmax=rmax, dr=dr,
+    p = Config(dimension=Int(dimension), M0=M0, rmax=rmax, dr=dr,
                cfl=number(flat, "cfl", d.cfl, path), tmax=tmax,
                pulse_r0=len("pulse_r0", d.pulse_r0),
                pulse_sigma=len("pulse_sigma", d.pulse_sigma),
@@ -128,7 +132,7 @@ end
 Warn when an observer can see the outer boundary before t_max.
 
 In this gauge (α = a(1-β)) the ingoing scalar characteristic has coordinate
-speed exactly 1. B is carried inward more slowly; on the Schwarzschild
+speed exactly 1. B is carried inward more slowly; on the vacuum
 background its speed is 1 - β(1-β) <= 1. a and A are reconstructed from the
 horizon outward, and ḟ uses horizon data only. The observer's grid point
 r_obs = J - f(t) moves only inward (f >= 0). Hence, for the continuum

@@ -1,19 +1,19 @@
 using Test
 using MMIEF
 
-@testset "Stationary Schwarzschild evolution" begin
-    p=Config(rmax=80.0,dr=0.5,cfl=0.2,tmax=2.0,
+@testset "Stationary Schwarzschild–Tangherlini evolution, D = $D" for D in (4, 6)
+    p=Config(dimension=D,rmax=80.0,dr=0.5,cfl=0.2,tmax=2.0,
              pulse_amplitude=0.0,output_dt=0.5,snapshot_dt=0.5)
     data=run_evolution(p;verbose=false)
     @test all(==(0.0),data.shifts)
     @test abs(data.masses_h[end]-p.M0)<1e-12
     @test maximum(abs,data.horizon_error)<1e-9
     @test maximum(abs.(data.final_state[:,1] .-
-        [schwarzschild_fields(r,p.M0).a for r in data.r])) < 1e-8
+        [tangherlini_fields(r,p.M0,D).a for r in data.r])) < 1e-8
 end
 
-@testset "Weak coupled field short evolution" begin
-    p=Config(rmax=80.0,dr=0.5,cfl=0.2,tmax=4.0,
+@testset "Weak coupled field short evolution, D = $D" for D in (4, 6)
+    p=Config(dimension=D,rmax=80.0,dr=0.5,cfl=0.2,tmax=4.0,
              output_dt=0.5,snapshot_dt=1.0)
     data=run_evolution(p;verbose=false)
     @test all(isfinite,data.final_state)
@@ -24,13 +24,13 @@ end
     @test maximum(abs,data.final_state[:,5])>0
 end
 
-@testset "Vacuum RHS and short scalar test" begin
-    v=MMIEF.vacuum_rhs(dr=0.5,rmax=70.0)
+@testset "Vacuum RHS and short scalar test, D = $D" for D in (4, 6)
+    v=MMIEF.vacuum_rhs(dr=0.5,rmax=70.0,dimension=D)
     @test v.maximum_rhs < 1e-11
     @test v.fdot == 0.0
     @test abs(v.horizon_error) < 1e-11
 
-    vac=MMIEF.Config(rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
+    vac=MMIEF.Config(dimension=D,rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
         pulse_amplitude=0.0,output_dt=0.125,snapshot_dt=0.125,
         ko_strength=0.025)
     data=run_evolution(vac;verbose=false)
@@ -41,7 +41,7 @@ end
     @test maximum(abs.(data.masses_out .- vac.M0)) < 1e-7
     @test all(isfinite, data.final_state)
 
-    pulse=MMIEF.Config(rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
+    pulse=MMIEF.Config(dimension=D,rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
         pulse_amplitude=1e-5,output_dt=0.125,snapshot_dt=0.125,
         ko_strength=0.025)
     d=run_evolution(pulse;verbose=false)
@@ -51,4 +51,36 @@ end
     @test maximum(d.ham_l2) < 1e-2
     @test d.masses_h[end] >= pulse.M0-1e-10
     @test !isempty(d.frame_times)
+end
+
+@testset "5+1 accretion: horizon locking and mass budget" begin
+    # A strong-ish ingoing pulse close to the hole, so it is absorbed within tmax.
+    # The apparent horizon stays on r_h (aJB = 1), f grows monotonically,
+    # and the horizon mass scale never exceeds the outer (Misner–Sharp) one.
+    p=Config(dimension=6,rmax=60.0,dr=0.25,cfl=0.2,tmax=30.0,
+             pulse_amplitude=2e-3,pulse_r0=12.0,pulse_sigma=1.5,
+             cutoff_start=5.0,cutoff_end=7.0,observers=[20.0],
+             output_dt=0.5,snapshot_dt=5.0)
+    data=run_evolution(p;verbose=false)
+    @test all(isfinite,data.final_state)
+    @test maximum(abs,data.horizon_error) < 1e-9
+    @test all(diff(data.shifts) .>= -1e-14)
+    @test data.shifts[end] > 0
+    @test all(data.masses_h .<= data.masses_out .+ 1e-6)
+    @test maximum(data.ham_l2) < 1e-3
+end
+
+@testset "5+1 Hamiltonian residual converges with dr" begin
+    # The independently differenced Hamiltonian residual must fall by about
+    # about 2^4 when dr is halved (fourth-order stencils; the first and last
+    # mass-integration intervals are second order), so require a factor > 5.
+    res=Float64[]
+    for dr in (0.5, 0.25)
+        p=Config(dimension=6,rmax=60.0,dr=dr,cfl=0.2,tmax=10.0,
+                 pulse_amplitude=1e-3,pulse_r0=14.0,pulse_sigma=2.0,
+                 observers=[20.0],output_dt=0.5,snapshot_dt=5.0)
+        data=run_evolution(p;verbose=false)
+        push!(res,data.ham_l2[end])
+    end
+    @test res[1]/res[2] > 5
 end

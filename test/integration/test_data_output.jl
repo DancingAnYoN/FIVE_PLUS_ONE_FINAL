@@ -21,6 +21,7 @@ using MMIEF
         @test recovered.frame_profiles==data.frame_profiles
         @test recovered.final_state==data.final_state
         @test recovered.settings.observers==data.settings.observers
+        @test recovered.settings.dimension==data.settings.dimension
         @test isfile(save_csv(data,joinpath(dir,"legacy.csv")))
         @test all(isfile(joinpath(output,name))
                   for name in ("phi_J10.csv","phi_J30.csv","phi_J50.csv"))

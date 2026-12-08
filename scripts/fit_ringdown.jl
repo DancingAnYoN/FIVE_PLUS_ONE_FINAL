@@ -45,6 +45,8 @@ function fit_ringdown(run_dir::AbstractString; t1::Real=90.0, t2::Real=160.0, pl
     end
     d = MMIEF.load_run(run_dir)
     p = d.settings; M0 = p.M0
+    p.dimension == 4 || error("The reference QNM (M_f ω = 0.110455 - 0.104896 i) is the D = 4 " *
+        "Schwarzschild one; this run has D = $(p.dimension). No D-dimensional reference is implemented.")
     t = d.times; T = d.times .- d.shifts; Mf = d.masses_h[end]
     @printf("Ringdown + tail fit   run: %s   M_f = %.8f M0\n", basename(run_dir), Mf/M0)
     @printf("Reference: M_f*omega_R = %.6f, M_f*Gamma = %.6f (scalar l=0 fundamental)\n", QNM_WR, QNM_WI)

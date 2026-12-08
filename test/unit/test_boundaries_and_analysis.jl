@@ -1,8 +1,8 @@
 using Test
 using MMIEF
 
-@testset "Outer scalar boundary projection" begin
-    p=Config(rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0)
+@testset "Outer scalar boundary projection, D = $D" for D in (4, 6)
+    p=Config(dimension=D,rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0)
     r,u=initial_data(p)
     u[end,3]=0.003
     u[end,5]=-0.002
@@ -11,7 +11,8 @@ using MMIEF
     a=u[end,1]; B=u[end,2]; J=r[end]
     beta=(fd+a*J*B)/(1+a*J*B)
     c=1-2*beta
-    residual=(1-beta)*(u[end,4]+u[end,3])+(fd+c)*u[end,5]/J
+    # Sommerfeld condition on J^{(D-2)/2} φ
+    residual=(1-beta)*(u[end,4]+u[end,3])+(D-2)/2*(fd+c)*u[end,5]/J
     @test abs(residual)<1e-14
 end
 

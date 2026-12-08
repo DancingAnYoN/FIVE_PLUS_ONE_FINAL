@@ -6,6 +6,7 @@ using MMIEF
     # The shipped example: T = 600, J = 30, automatic outer boundary.
     p, name, plot = read_parameters(joinpath(root, "params", "example.toml"))
     @test name == "example" && plot == false
+    @test p.dimension == 6
     @test p.tmax == 600.0 && p.observers == [30.0] && p.dr == 0.25
     @test p.cfl == 0.125 && p.ko_strength == 0.025 && p.pulse_amplitude == 1e-4
     @test p.rmax == 640.0                        # smallest grid point >= 600 + 30 + 10
@@ -30,6 +31,11 @@ using MMIEF
         @test read_parameters(file(""))[1].kr_ansatz == "marsa_choptuik"
         @test read_parameters(file("[initial_data]\nkr_ansatz = \"fortran\"\n"))[1].kr_ansatz == "fortran"
         @test_throws ErrorException read_parameters(file("[initial_data]\nkr_ansatz = \"vaidya\"\n"))
+        # Spacetime dimension: 6 (the 5+1 system) by default; [physics] dimension = D.
+        @test read_parameters(file(""))[1].dimension == 6
+        @test read_parameters(file("[physics]\ndimension = 4\n"))[1].dimension == 4
+        @test_throws ErrorException read_parameters(file("[physics]\ndimension = 3\n"))
+        @test_throws ErrorException read_parameters(file("[physics]\ndimension = 6.0\n"))
     end
 end
 

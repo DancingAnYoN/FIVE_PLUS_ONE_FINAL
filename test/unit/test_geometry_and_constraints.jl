@@ -2,6 +2,7 @@ using Test
 using MMIEF
 const GEO=MMIEF.Geometry
 const CNS=MMIEF.Constraints
+using MMIEF.Types: IA, IB, IPHI, IPI
 
 @testset "Exact geometrical identities" begin
     for J in (2.0,3.0,5.0,10.0,80.0)
@@ -12,11 +13,47 @@ const CNS=MMIEF.Constraints
         @test gauge.alpha ≈ s.a*(1-s.beta) atol=1e-12
         @test gauge.alpha > 0
     end
-    @test MMIEF.vacuum_rhs(dr=0.25,rmax=80.0).maximum_rhs < 1e-10
+    @test MMIEF.vacuum_rhs(dr=0.25,rmax=80.0,dimension=4).maximum_rhs < 1e-10
+    @test MMIEF.vacuum_rhs(dr=0.25,rmax=80.0,dimension=6).maximum_rhs < 1e-10
+end
+
+@testset "Tangherlini identities, D = $D" for D in (4, 5, 6, 7)
+    n=D-2
+    for J in (2.0,3.0,5.0,10.0,80.0)
+        s=GEO.tangherlini_fields(J,1.0,D)
+        # Mass parameter μ = (2M)^(D-3) and the mass scale M = 1 everywhere.
+        @test GEO.mass_parameter(J,s.a,s.B,D) ≈ 2.0^(D-3) rtol=1e-12
+        @test GEO.misner_sharp_mass(J,s.a,s.B,D) ≈ 1.0 rtol=1e-12
+        gauge=GEO.lapse_shift(s.a,J,s.B,0.0)
+        @test gauge.beta ≈ s.beta atol=1e-12
+        # A = ∂_J(JB) (momentum constraint in vacuum) and the analytic ∂_J B.
+        h=1e-4
+        Bp=(GEO.tangherlini_fields(J+h,1.0,D).B-GEO.tangherlini_fields(J-h,1.0,D).B)/(2h)
+        @test GEO.tangherlini_Bprime(J,1.0,D) ≈ Bp rtol=1e-7
+        @test s.A ≈ s.B + J*Bp rtol=1e-7
+        @test GEO.tangherlini_Krr(J,2.0^(D-3),D) ≈ s.A rtol=1e-13
+        # Hamiltonian constraint in vacuum, residual with a finite-difference a'.
+        ap=(GEO.tangherlini_fields(J+h,1.0,D).a-GEO.tangherlini_fields(J-h,1.0,D).a)/(2h)
+        @test abs(CNS.hamiltonian_residual(J,s.a,ap,s.B,s.A,0.0,0.0,n)) < 1e-7
+    end
+    # Horizon: aJB = 1 at J = 2M.
+    s=GEO.tangherlini_fields(2.0,1.0,D)
+    @test s.a*2.0*s.B ≈ 1.0 rtol=1e-14
+    # D = 4 names are the D = 4 case.
+    @test GEO.schwarzschild_fields(7.0,1.0) == GEO.tangherlini_fields(7.0,1.0,4)
+end
+
+@testset "Outgoing null delay, D = $D" for D in (4, 5, 6)
+    # Compare the closed form with a direct quadrature of (1+h)/(1-h), h = (2M/J)^(D-3).
+    M=1.0; J1=6.0; J2=40.0; N=200_000
+    g(J)=(h=(2M/J)^(D-3); (1+h)/(1-h))
+    x=range(J1,J2;length=N+1); w=step(x)
+    simpson=w/3*(g(x[1])+g(x[end])+4*sum(g,x[2:2:end-1])+2*sum(g,x[3:2:end-2]))
+    @test GEO.mmief_outgoing_delay(J2,J1,M,D) ≈ simpson rtol=1e-10
 end
 
 @testset "Constrained Gaussian initial geometry" begin
-    p=Config(rmax=80.0,dr=0.25,tmax=1.0)
+    p=Config(rmax=80.0,dr=0.25,tmax=1.0)       # default D = 6
     r,u=MMIEF.initial_data(p)
     d=MMIEF.diagnostics(u,0.0,r,p)
     @test all(isfinite,u)
@@ -29,30 +66,32 @@ end
     @test maximum(abs.(u2[:,1].-u[:,1])) < 1e-3
 end
 
-@testset "Initial K^r_r ansatz: paper (5.5) and Fortran set_kr" begin
-    using MMIEF.Types: IA, IB, IPHI, IPI
-    # Vacuum: both choices give the Schwarzschild slice exactly.
+@testset "Initial K^r_r ansatz: paper (5.5) and Fortran set_kr, D = $D" for D in (4, 6)
+    n=D-2
+    mu=2.0^(D-3)                        # M0 = 1: horizon radius 2
+    # Vacuum: both choices give the Schwarzschild–Tangherlini slice exactly.
     for ans in ("marsa_choptuik", "fortran")
-        p=Config(rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0,kr_ansatz=ans)
+        p=Config(dimension=D,rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0,kr_ansatz=ans)
         r,u=MMIEF.initial_data(p)
-        @test maximum(abs.(u[:,IB] .- [GEO.schwarzschild_fields(x,1.0).B for x in r])) < 1e-14
-        @test MMIEF.InitialData.initial_Krr(5.0,1.0,sqrt(1.4),GEO.schwarzschild_fields(5.0,1.0).B,0.0,0.0,ans) ≈
-              GEO.schwarzschild_fields(5.0,1.0).A rtol=1e-13
+        @test maximum(abs.(u[:,IB] .- [GEO.tangherlini_fields(x,1.0,D).B for x in r])) < 1e-14
+        s=GEO.tangherlini_fields(5.0,1.0,D)
+        @test MMIEF.InitialData.initial_Krr(5.0,mu,s.a,s.B,0.0,0.0,ans,D) ≈ s.A rtol=1e-13
     end
     # Fortran choice: X = aJB - a^2 + 1 obeys
-    #   dX/dr = -2 pi r (Pi - Phi)^2 + X (4 pi r^2 (Phi^2 + Pi^2) - a^2 + 1)/(a^2 r) + O(X^2),
-    # so X = 0 (the IEF/Vaidya slice) wherever Pi = Phi, and the outer vacuum
-    # region is an IEF slice up to the small X(r_max); (5.5) leaves a much
-    # larger offset (the C/J term of K^theta_theta).
+    #   dX/dr = -κr(Π - Φ)²/(2n) + X (κr²(Φ² + Π²) - n(n-1)(a² - 1))/(n a² r) + O(X²),
+    # (for D = 4: -2πr(Π-Φ)² + X(4πr²(Φ²+Π²) - a² + 1)/(a² r)), so X = 0 (the
+    # IEF/Vaidya slice) wherever Π = Φ, and the outer vacuum region is an IEF
+    # slice up to the small X(r_max); (5.5) leaves a much larger offset.
     tilt=Dict{String,Float64}()
     for ans in ("marsa_choptuik", "fortran")
-        p=Config(rmax=80.0,dr=0.125,tmax=1.0,pulse_amplitude=0.005,kr_ansatz=ans)
+        p=Config(dimension=D,rmax=80.0,dr=0.125,tmax=1.0,pulse_amplitude=0.005,kr_ansatz=ans)
         r,u=MMIEF.initial_data(p)
         a=u[:,IA]; Q=a.*r.*u[:,IB]
         tilt[ans]=Q[end]-a[end]^2+1
         if ans=="fortran"
-            Phi=u[:,IPHI]; Pi=u[:,IPI]
-            rhs(i,X)=-2π*r[i]*(Pi[i]-Phi[i])^2 + X*(4π*r[i]^2*(Phi[i]^2+Pi[i]^2)-a[i]^2+1)/(a[i]^2*r[i])
+            Phi=u[:,IPHI]; Pi=u[:,IPI]; k=GEO.KAPPA
+            rhs(i,X)=-k*r[i]*(Pi[i]-Phi[i])^2/(2n) +
+                X*(k*r[i]^2*(Phi[i]^2+Pi[i]^2)-n*(n-1)*(a[i]^2-1))/(n*a[i]^2*r[i])
             X=0.0
             for i in 1:length(r)-1                      # Heun step of the linear ODE
                 k1=rhs(i,X); k2=rhs(i+1,X+p.dr*k1); X+=p.dr*(k1+k2)/2

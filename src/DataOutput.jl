@@ -163,7 +163,7 @@ function save_run(data::RunData, directory::AbstractString)
         TOML.print(io,Dict(
             "schema_version"=>SCHEMA_VERSION,
             "code"=>"MMIEF v0.1.0",
-            "units"=>"G=c=1; M0 in config.toml",
+            "units"=>"G_D=c=1 (D = dimension in config.toml); M0 in config.toml, r_h = 2 M0",
             "time_coordinate"=>"t; T_asymptotic=t-f",
             "grid_coordinate"=>"r; areal radius J=r+f",
             "method"=>"constraint_solved_mol_rk4",
@@ -239,6 +239,8 @@ function load_run(directory::AbstractString)
         error("Unsupported MMIEF output schema version")
     # Rebuild the Config from the saved keyword values.
     raw=TOML.parsefile(joinpath(directory,"config.toml"))
+    # Runs saved before the D-dimensional port have no "dimension": they are 3+1.
+    haskey(raw,"dimension") || (raw["dimension"]=4)
     opts=(Symbol(k)=>v for (k,v) in raw)
     p=Config(;opts...)
     # Grid and final state.

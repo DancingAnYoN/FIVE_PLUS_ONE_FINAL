@@ -1,11 +1,12 @@
 # MMIEF: spherically symmetric, massless Einstein–Klein–Gordon (EKG) evolution
 # in minimally modified ingoing Eddington–Finkelstein (MMIEF) coordinates,
-# after Marsa & Choptuik, Phys. Rev. D 54, 4929 (1996).
+# after Marsa & Choptuik, Phys. Rev. D 54, 4929 (1996), in D spacetime
+# dimensions (Config.dimension; default D = 6, the 5+1 system).
 #
 # Metric and gauge (see EQUATIONS.md):
-#   ds² = -α² dt² + a² (dr + β dt)² + J² dΩ²,   J = r + f(t),   α = a(1-β).
+#   ds² = -α² dt² + a² (dr + β dt)² + J² dΩ²_{D-2},   J = r + f(t),   α = a(1-β).
 #   r is the fixed numerical grid coordinate; J is the areal radius.
-#   A = K^r_r, B = K^θ_θ with K_ij = -½ L_n γ_ij;  G = c = 1.
+#   A = K^r_r, B = K^θ_θ with K_ij = -½ L_n γ_ij;  G_D = c = 1, κ_D = 8π.
 #   Scalar: Φ = ∂_r φ,  Π = (a/α)(∂_t φ - β Φ).
 #
 # Solver (run_evolution): B, Φ, Π, φ are evolved with RK4; at every RK4 stage
@@ -34,7 +35,7 @@ include("Analysis.jl")           # exploratory QNM fit and local power index
 
 using .Types: Config
 using .Grid: radial_grid
-using .Geometry: schwarzschild_fields, mmief_outgoing_delay
+using .Geometry: schwarzschild_fields, tangherlini_fields, mmief_outgoing_delay
 using .InitialData: initial_data
 using .Diagnostics: diagnostics
 using .DataOutput: RunData, save_run, load_run, save_csv, save_waveforms, waveform_filename, waveform_filename_r
@@ -42,10 +43,10 @@ using .Parameters: read_parameters, warn_outer_boundary
 using .Evolution: run_evolution, vacuum_rhs
 using .Analysis: fit_qnm, local_power_index, local_loglog_slope, fit_tail_model, fit_qnm_tail
 
-export Config, radial_grid, schwarzschild_fields,
+export Config, radial_grid, schwarzschild_fields, tangherlini_fields,
        initial_data, diagnostics, run_evolution, vacuum_rhs, RunData,
        read_parameters, warn_outer_boundary,
-       save_run, load_run, save_csv, save_waveforms, waveform_filename, waveform_filename_r, waveform_filename_r,
+       save_run, load_run, save_csv, save_waveforms, waveform_filename, waveform_filename_r,
        fit_qnm, local_power_index, local_loglog_slope, fit_tail_model,
        fit_qnm_tail, mmief_outgoing_delay
 end # module MMIEF

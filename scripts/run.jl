@@ -24,7 +24,7 @@ function run_file(path::AbstractString; plot::Union{Nothing,Bool}=nothing)
     plot = something(plot, plot_file)
     outdir = normpath(joinpath(@__DIR__, "..", "results", name))
     N = round(Int, (p.rmax - 2*p.M0)/p.dr) + 1
-    @printf("Run %s from %s\n", name, path)
+    @printf("Run %s from %s  (D = %d, i.e. %d+1)\n", name, path, p.dimension, p.dimension-1)
     @printf("  pulse: amplitude %g, r0 = %g, sigma = %g;  M0 = %g\n",
             p.pulse_amplitude, p.pulse_r0/p.M0, p.pulse_sigma/p.M0, p.M0)
     @printf("  grid: dr = %g, rmax = %g, N = %d;  tmax = %g, cfl = %g\n",
