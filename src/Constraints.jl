@@ -73,13 +73,16 @@ A = B + J∂_rB - κJΦΠ/(n a) from the momentum constraint substituted:
            KAPPA/n*a^2*J^2*B*Phi*Pi + KAPPA/(2n)*a*J*(Phi^2+Pi^2)
 end
 
-# Fourth-order midpoint value between rows j and j+1 (two-point average at the
-# first and last interval, where the four-point stencil does not fit).
+# Fourth-order midpoint value between rows j and j+1: centred four-point
+# stencil in the interior, one-sided four-point stencils on the first and last
+# interval (cubic Lagrange interpolation at x = 1/2).
 @inline function midpoint(y, j::Int, n::Int)
     if 2 <= j <= n-2
         return (-y[j-1] + 9*y[j] + 9*y[j+1] - y[j+2])/16
+    elseif j == 1
+        return (5*y[1] + 15*y[2] - 5*y[3] + y[4])/16
     end
-    return (y[j] + y[j+1])/2
+    return (y[n-3] - 5*y[n-2] + 15*y[n-1] + 5*y[n])/16     # j = n-1
 end
 
 """
@@ -102,7 +105,9 @@ end
 
 Integrate the Hamiltonian constraint for a from grid row `i0`, where `u[i0,IA]`
 is already set, out to row `i1`, overwriting a on rows i0+1..i1. One radial RK4
-step per interval, with fourth-order midpoint interpolation of B, ∂_rB, Φ, Π.
+step per interval, with fourth-order midpoint interpolation of Φ, Π and of the
+remainders B - B_T, ∂_rB - B_T' (the Tangherlini parts are evaluated exactly).
+The horizon interval is where the D = 6 vacuum B is steepest.
 Row i depends on B, Φ, Π up to row i+1 (midpoint stencil), so a restart from a
 stored a reproduces a full sweep exactly.
 """
@@ -111,11 +116,24 @@ function integrate_a!(u::Matrix{Float64}, f::Float64, p::Config,
     n=length(r)
     ns=nsph(p)         # sphere dimension D - 2
     h=p.dr             # radial step; dJ = dr because J = r + f
+    D=p.dimension
     B=view(u,:,IB); P=view(u,:,IPHI); Q=view(u,:,IPI)
+    # Rows read by the midpoint stencils of intervals i0..i1-1.
+    lo = i0 == 1 ? 1 : i0-1
+    hi = i1 == n ? n : min(n, max(i1+1, 4))
+    i1 == n && (lo = min(lo, n-3))
+    rB=zeros(n); rdB=zeros(n)
+    @inbounds for i in lo:hi
+        J=r[i]+f
+        rB[i]=B[i]-tangherlini_fields(J,p.M0,D).B
+        rdB[i]=dB[i]-tangherlini_Bprime(J,p.M0,D)
+    end
     a=u[i0,IA]
     @inbounds for j in i0:i1-1
         J0=r[j]+f
-        Bm=midpoint(B,j,n); dBm=midpoint(dB,j,n)
+        Jm=J0+h/2
+        Bm=tangherlini_fields(Jm,p.M0,D).B+midpoint(rB,j,n)
+        dBm=tangherlini_Bprime(Jm,p.M0,D)+midpoint(rdB,j,n)
         Pm=midpoint(P,j,n); Qm=midpoint(Q,j,n)
         k1=a_rhs(J0,a,B[j],dB[j],P[j],Q[j],ns)
         k2=a_rhs(J0+h/2,a+h*k1/2,Bm,dBm,Pm,Qm,ns)
