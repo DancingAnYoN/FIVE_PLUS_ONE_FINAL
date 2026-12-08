@@ -1,0 +1,22 @@
+# 5+1 run requested 2026-12-08: t = 1000 M0, pulse centred at r0 = 10 M0,
+# field recorded at areal radius J = 30 M0 and at grid coordinate r = 30 M0.
+#   julia --project=. scripts/run.jl params/T1000_r0_10_obs30.toml
+[output]
+name = "T1000_r0_10_obs30"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0           # cutoff 6..9 (defaults) stays inside r0
+
+[grid]
+dr = 0.25
+rmax = "auto"             # 1040: no boundary signal reaches J = 30 before t = 1000
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [30.0]
+r = [30.0]
