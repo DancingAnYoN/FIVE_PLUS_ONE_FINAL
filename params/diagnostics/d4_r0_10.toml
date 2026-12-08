@@ -1,0 +1,20 @@
+# Diagnostic run for the late-time noise seen with r0 = 10 (see VALIDATION.md).
+[output]
+name = "d4_r0_10"
+
+[physics]
+dimension = 4
+
+[initial_data]
+pulse_r0 = 10.0
+cutoff = true
+
+[grid]
+dr = 0.25
+
+[time]
+tmax = 400.0
+
+[observers]
+J = []
+r = [30.0]

@@ -27,9 +27,9 @@ end
         Bp=(GEO.tangherlini_fields(J+h,1.0,D).B-GEO.tangherlini_fields(J-h,1.0,D).B)/(2h)
         @test GEO.tangherlini_Bprime(J,1.0,D) ≈ Bp rtol=1e-7
         @test s.A ≈ s.B + J*Bp rtol=1e-7
-        @test GEO.local_tangherlini_Krr(J,s.a,D) ≈ s.A rtol=1e-12
+        @test GEO.local_tangherlini_Krr(J,s.a,D) ≈ s.A rtol=1e-12 atol=1e-15   # a⁴-1 cancels at large J
         ap_fd=(GEO.tangherlini_fields(J+h,1.0,D).a-GEO.tangherlini_fields(J-h,1.0,D).a)/(2h)
-        @test GEO.tangherlini_aprime(J,1.0,D) ≈ ap_fd rtol=1e-7 atol=1e-12
+        @test GEO.tangherlini_aprime(J,1.0,D) ≈ ap_fd rtol=1e-7 atol=1e-11   # FD round-off eps/h
         # The a-ODE of the Hamiltonian projection (A eliminated by MOM) in vacuum.
         @test CNS.a_rhs(J,s.a,s.B,Bp,0.0,0.0,n) ≈ ap_fd rtol=1e-6 atol=1e-9
         # Hamiltonian constraint in vacuum, residual with a finite-difference a'.
