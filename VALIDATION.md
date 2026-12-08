@@ -8,7 +8,8 @@ the mass-parameter ODE follows from the constraints; the horizon-locking law
 the generalised Fortran K^r_r keeps X = arB - a² + 1 at zero where Π = Φ.
 No mass function is used: a is integrated from the Hamiltonian constraint.
 In D = 4 the code agrees with the stored output of the 3+1 solver (which used
-the Misner–Sharp mass) to about 3e-7 relative, i.e. to truncation error; the
+the Misner–Sharp mass) to truncation error (observer signals and f to <1e-5, the
+final Φ, Π to ~2e-4 of their maxima at dr = 0.5); the
 D = 6 tests cover vacuum stationarity, horizon locking during accretion and a
 two-resolution Hamiltonian-residual check.
 
