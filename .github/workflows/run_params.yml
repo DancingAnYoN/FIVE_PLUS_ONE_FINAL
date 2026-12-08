@@ -1,0 +1,34 @@
+name: Run a parameter file
+
+# Manual run of scripts/run.jl on a parameter file in the repository; the
+# results folder is uploaded as a workflow artifact (kept 14 days).
+on:
+  workflow_dispatch:
+    inputs:
+      params:
+        description: "Parameter file, relative to the repository root"
+        required: true
+        default: "params/example.toml"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Run
+        shell: bash
+        env:
+          PARAMS: ${{ inputs.params }}
+        run: |
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --project=. scripts/run.jl "$PARAMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results/
+          retention-days: 14
