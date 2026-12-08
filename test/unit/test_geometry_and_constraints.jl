@@ -22,8 +22,10 @@ end
     for J in (2.0,3.0,5.0,10.0,80.0)
         s=GEO.tangherlini_fields(J,1.0,D)
         # Mass parameter μ = (2M)^(D-3) and the mass scale M = 1 everywhere.
-        @test GEO.mass_parameter(J,s.a,s.B,D) ≈ 2.0^(D-3) rtol=1e-12
-        @test GEO.misner_sharp_mass(J,s.a,s.B,D) ≈ 1.0 rtol=1e-12
+        # 1 - 1/a² cancels: the round-off of μ grows like J^(D-3) eps.
+        tol=1e-14*J^(D-3)
+        @test GEO.mass_parameter(J,s.a,s.B,D) ≈ 2.0^(D-3) atol=tol
+        @test GEO.misner_sharp_mass(J,s.a,s.B,D) ≈ 1.0 atol=tol
         gauge=GEO.lapse_shift(s.a,J,s.B,0.0)
         @test gauge.beta ≈ s.beta atol=1e-12
         # A = ∂_J(JB) (momentum constraint in vacuum) and the analytic ∂_J B.
