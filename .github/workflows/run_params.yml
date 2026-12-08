@@ -32,9 +32,9 @@ jobs:
           name: results
           path: results/
           retention-days: 14
-      - name: Print a sample of each waveform
+      - name: Print each waveform
         shell: bash
         run: |
           for f in results/*/phi_*.csv; do
-            echo "== $f (every 20th sample)"; awk 'NR==1 || NR%20==2' "$f"
+            echo "== $f"; cat "$f"
           done
