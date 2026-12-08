@@ -8,7 +8,8 @@ name = "T1000_r0_10_obs30"
 dimension = 6
 
 [initial_data]
-pulse_r0 = 10.0           # cutoff 6..9 (defaults) stays inside r0
+pulse_r0 = 10.0
+cutoff = false            # the default; a cutoff at 6..9 M0 would cut into this pulse
 
 [grid]
 dr = 0.25

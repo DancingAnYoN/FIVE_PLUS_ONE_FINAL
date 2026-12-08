@@ -19,14 +19,14 @@ read_csv(path) = [parse.(Float64, split(line, ',')) for line in readlines(path)[
     rel(x, y) = maximum(abs.(x .- y))/maximum(abs, y)
     @test data.times == [row[1] for row in series]
     @info "D = 4 vs stored 3+1 reference (relative max differences)" f=rel(data.shifts, [row[2] for row in series]) signals=[rel(data.signals[j], [row[3+j] for row in series]) for j in 1:3] state=[rel(data.final_state[:, c], [row[1+c] for row in final]) for c in 1:5]
-    @test rel(data.shifts, [row[2] for row in series]) < 1e-3
+    @test rel(data.shifts, [row[2] for row in series]) < 1e-5
     for j in 1:3
         ref = [row[3+j] for row in series]
         @test maximum(abs, ref) > 1e-7          # the pulse reached this observer
-        @test rel(data.signals[j], ref) < 1e-3
+        @test rel(data.signals[j], ref) < 1e-5
     end
     @test data.r == [row[1] for row in final]
     for c in 1:5
-        @test rel(data.final_state[:, c], [row[1+c] for row in final]) < 1e-3
+        @test rel(data.final_state[:, c], [row[1+c] for row in final]) < 1e-5
     end
 end
