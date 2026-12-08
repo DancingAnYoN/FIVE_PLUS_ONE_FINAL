@@ -1,0 +1,66 @@
+name: Run part (reusable)
+
+# One piece of a long run: resumes from the previous piece's checkpoint
+# artifact (if `resume`), stops after `wall_limit` seconds with a checkpoint,
+# streams waveform samples (SAMPLE lines) to the log and prints the waveforms.
+on:
+  workflow_call:
+    inputs:
+      params: {required: true, type: string}
+      part: {required: true, type: number}
+      resume: {required: true, type: boolean}
+      wall_limit: {required: true, type: number}
+    outputs:
+      done:
+        description: "true when the run reached tmax"
+        value: ${{ jobs.run.outputs.done }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      done: ${{ steps.status.outputs.done }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - if: ${{ inputs.resume }}
+        uses: actions/download-artifact@v4
+        with:
+          name: checkpoint-${{ inputs.part - 1 }}
+          path: ckpt_in/
+      - name: Run
+        shell: bash
+        env:
+          PARAMS: ${{ inputs.params }}
+          MMIEF_STREAM: "1"
+          MMIEF_WALL_LIMIT: ${{ inputs.wall_limit }}
+          MMIEF_CHECKPOINT: ckpt_out/state.txt
+          MMIEF_RESUME: ${{ inputs.resume && 'ckpt_in/state.txt' || '' }}
+        run: |
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --project=. scripts/run.jl "$PARAMS"
+      - id: status
+        shell: bash
+        run: |
+          if [ -f ckpt_out/state.txt ]; then echo "done=false" >> "$GITHUB_OUTPUT"; else echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ steps.status.outputs.done == 'false' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-${{ inputs.part }}
+          path: ckpt_out/state.txt
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-part${{ inputs.part }}
+          path: results/
+          retention-days: 14
+      - name: Print each waveform
+        shell: bash
+        run: |
+          for f in results/*/phi_*.csv; do
+            echo "== $f"; cat "$f"
+          done

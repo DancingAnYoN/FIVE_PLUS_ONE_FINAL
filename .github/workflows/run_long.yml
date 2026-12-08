@@ -1,0 +1,31 @@
+name: Run a parameter file (long, in pieces)
+
+# Like run_params.yml, but for runs longer than GitHub's 6 h job limit: up to
+# four consecutive jobs of about 5.5 h each, chained through checkpoints.
+on:
+  workflow_dispatch:
+    inputs:
+      params:
+        description: "Parameter file, relative to the repository root"
+        required: true
+        default: "params/example.toml"
+
+jobs:
+  part1:
+    uses: ./.github/workflows/run_part.yml
+    with: {params: "${{ inputs.params }}", part: 1, resume: false, wall_limit: 19800}
+  part2:
+    needs: part1
+    if: ${{ needs.part1.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with: {params: "${{ inputs.params }}", part: 2, resume: true, wall_limit: 19800}
+  part3:
+    needs: part2
+    if: ${{ needs.part2.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with: {params: "${{ inputs.params }}", part: 3, resume: true, wall_limit: 19800}
+  part4:
+    needs: part3
+    if: ${{ needs.part3.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with: {params: "${{ inputs.params }}", part: 4, resume: true, wall_limit: 19800}

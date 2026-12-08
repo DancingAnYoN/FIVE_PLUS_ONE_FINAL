@@ -24,7 +24,8 @@ using ..Observers: sample_fixed_J
 using ..Diagnostics: diagnostics
 using ..DataOutput: RunData, store_sample!, store_frame!
 
-export run_evolution, project_constraints!, rhs!, Workspace, vacuum_rhs
+export run_evolution, project_constraints!, rhs!, Workspace, vacuum_rhs,
+       write_checkpoint, read_checkpoint
 
 # Preallocated arrays for one RHS evaluation (no allocations in the hot loop).
 # A "d" prefix means ∂_r of the named quantity.
@@ -215,6 +216,64 @@ function stream_sample(io::IO,data)
     flush(io)
 end
 
+# Checkpoints: the exact bits of t, f and u in the evolution's float type, as
+# hex, so a resumed run continues bit-for-bit (the RK4 step keeps no state
+# between steps, and the vacuum balance is recomputed identically).
+uint_of(::Type{Float64}) = UInt64
+uint_of(::Type{T}) where {T} = sizeof(T) == 16 ? UInt128 : error("no checkpoint format for $T")
+hexbits(x::T) where {T} = string(reinterpret(uint_of(T), x); base=16)
+unhex(::Type{T}, s::AbstractString) where {T} = reinterpret(T, parse(uint_of(T), s; base=16))
+
+# First output time after t0 on the grid dt, 2dt, ... (dt at t0 = 0).
+next_output_time(t0::Float64,dt::Float64) = dt*(floor((t0+1e-10)/dt)+1)
+
+"""
+    write_checkpoint(path, p, t, f, u, step)
+
+Write the state of a run at time `t` so that `run_evolution(p; resume=path)`
+continues it exactly.
+"""
+function write_checkpoint(path::AbstractString, p::Config, t, f, u::AbstractMatrix, step::Int)
+    mkpath(dirname(abspath(path)))
+    tmp = path*".part"
+    open(tmp, "w") do io
+        println(io, "MMIEF checkpoint v1")
+        println(io, "precision=", p.precision, " N=", size(u,1), " dimension=", p.dimension,
+                " dr=", p.dr, " rmax=", p.rmax, " M0=", p.M0)
+        println(io, hexbits(t), " ", hexbits(f), " ", step)
+        for i in axes(u,1)
+            println(io, join((hexbits(u[i,k]) for k in axes(u,2)), " "))
+        end
+    end
+    mv(tmp, path; force=true)
+    return path
+end
+
+"""
+    read_checkpoint(path, p) -> (t, f, u, step)
+
+Read a checkpoint written by `write_checkpoint`; errors if it was written for a
+different grid, dimension or precision than `p`.
+"""
+function read_checkpoint(path::AbstractString, p::Config)
+    T = float_type(p)
+    lines = readlines(path)
+    lines[1] == "MMIEF checkpoint v1" || error("$path is not an MMIEF checkpoint")
+    N = round(Int, (p.rmax - 2*p.M0)/p.dr) + 1
+    expect = string("precision=", p.precision, " N=", N, " dimension=", p.dimension,
+                    " dr=", p.dr, " rmax=", p.rmax, " M0=", p.M0)
+    lines[2] == expect || error("Checkpoint $path was written for \"$(lines[2])\", " *
+                                "this run is \"$expect\"")
+    head = split(lines[3])
+    t, f, step = unhex(T, head[1]), unhex(T, head[2]), parse(Int, head[3])
+    length(lines) == 3 + N || error("Checkpoint $path is truncated")
+    u = Matrix{T}(undef, N, 5)
+    for i in 1:N
+        u[i,:] .= unhex.(T, split(lines[3+i]))
+    end
+    return t, f, u, step
+end
+
 """Evolve the D-dimensional (default 5+1) Einstein--Klein--Gordon MMIEF system from `initial_data(p)`
 to `p.tmax`.
 
@@ -224,12 +283,31 @@ from the momentum constraint at RHS evaluation.
 
 Returns a `RunData`; save it with `save_run`. With `stream = io`, every stored
 sample is also written to `io` as it is taken (see `stream_sample`).
+
+Long runs: with `wall_limit` (seconds) and `checkpoint = path`, the run stops
+after `wall_limit` seconds of wall-clock time, writes its state to `path`
+(`write_checkpoint`) and returns the data so far. `resume = path` continues
+such a run from its checkpoint; the returned data then start at that time.
 """
-function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=nothing)
+function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=nothing,
+                       wall_limit::Real=Inf,checkpoint::Union{Nothing,AbstractString}=nothing,
+                       resume::Union{Nothing,AbstractString}=nothing)
+    wall_start=time()
+    isfinite(wall_limit) && checkpoint === nothing &&
+        error("wall_limit needs a checkpoint path")
     T=float_type(p)
-    r,u=initial_data(p,T)
-    f=zero(T)
-    project_constraints!(u,f,p,r)
+    r=radial_grid(p,T)       # assigned once: captured by the closures below
+    if resume === nothing
+        r_id,u=initial_data(p,T)
+        r_id == r || error("initial_data grid differs from radial_grid")
+        f=zero(T)
+        project_constraints!(u,f,p,r)
+        t=zero(T); step=0
+    else
+        t,f,u,step=read_checkpoint(resume,p)
+        verbose && @printf("Resuming from %s at t/M0=%.6f (step %d)\n",
+                           resume,Float64(t/p.M0),step)
+    end
     w=Workspace(r)
     set_vacuum_balance!(p,w)
     rk=RK4Workspace(u)
@@ -239,16 +317,17 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
     prior_residual = (x,shift)->x[1,IA]*(r[1]+shift)*x[1,IB]-1
     diag0=diagnostics(u,f,r,p)
     data=RunData(p,Float64.(r),Float64.(u))
-    store_sample!(data,0.0,u,f;r=r)
-    store_frame!(data,0.0,u,f)
+    store_sample!(data,t,u,f;r=r)
+    store_frame!(data,t,u,f)
     if verbose
         @printf("MMIEF (D=%d, %s): N=%d dr=%g tmax=%g | H_L2=%.3e\n",
                 p.dimension,string(T),length(r),p.dr,p.tmax,Float64(diag0.ham_l2))
     end
-    t=zero(T); step=0
-    next_sample=p.output_dt
-    next_frame=p.snapshot_dt
-    next_report=25*p.M0
+    # Next output times, as in an uninterrupted run (k-th multiple after t).
+    t0=Float64(t)
+    next_sample=next_output_time(t0,p.output_dt)
+    next_frame=next_output_time(t0,p.snapshot_dt)
+    next_report=next_output_time(t0,25*p.M0)
     while t < p.tmax-1e-12
         # Time step from the largest coordinate speed: scalar speeds -1 and
         # 1-2β, plus the shift β that advects B.
@@ -290,6 +369,12 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
                     Float64(d.horizon_error))
             next_report+=25*p.M0
             flush(stdout)
+        end
+        if time()-wall_start > wall_limit && t < p.tmax-1e-12
+            write_checkpoint(checkpoint,p,t,f,u,step)
+            verbose && @printf("Wall-clock limit reached: checkpoint at t/M0=%.6f written to %s\n",
+                               Float64(t/p.M0),checkpoint)
+            break
         end
     end
     data.final_state=Float64.(u)

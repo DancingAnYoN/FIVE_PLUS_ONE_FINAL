@@ -44,7 +44,15 @@ function run_file(path::AbstractString; plot::Union{Nothing,Bool}=nothing)
                 isempty(p.observers_r) ? "" : ",",
                 join([@sprintf("phi_r%g", x/p.M0) for x in p.observers_r], ","))
     end
-    data = run_evolution(p; stream=stream)
+    # Long runs in pieces: MMIEF_WALL_LIMIT (seconds) + MMIEF_CHECKPOINT (path)
+    # stop the run and write a checkpoint; MMIEF_RESUME (path) continues one.
+    wall_limit = parse(Float64, get(ENV, "MMIEF_WALL_LIMIT", "Inf"))
+    checkpoint = get(ENV, "MMIEF_CHECKPOINT", "")
+    resume = get(ENV, "MMIEF_RESUME", "")
+    isfile(checkpoint) && rm(checkpoint)
+    data = run_evolution(p; stream=stream, wall_limit=wall_limit,
+                         checkpoint=isempty(checkpoint) ? nothing : checkpoint,
+                         resume=isempty(resume) ? nothing : resume)
     saved = save_run(data, outdir)
     cp(path, joinpath(saved, "parameters.toml"); force=true)
     println("Saved run: ", saved)
