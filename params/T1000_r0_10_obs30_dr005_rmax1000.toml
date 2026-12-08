@@ -1,0 +1,23 @@
+# Fine-grid version (dr = 0.05, rmax = 1000 M0) of the 5+1 run requested 2026-12-08:
+# field recorded at areal radius J = 30 M0 and at grid coordinate r = 30 M0.
+#   julia --project=. scripts/run.jl params/T1000_r0_10_obs30.toml
+[output]
+name = "T1000_r0_10_obs30_dr005_rmax1000"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+cutoff = false            # the default; a cutoff at 6..9 M0 would cut into this pulse
+
+[grid]
+dr = 0.05
+rmax = 1000.0            # requested; boundary signals can reach r = 30 from t = 970
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [30.0]
+r = [30.0]
