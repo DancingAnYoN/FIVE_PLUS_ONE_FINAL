@@ -35,7 +35,16 @@ function run_file(path::AbstractString; plot::Union{Nothing,Bool}=nothing)
     warn_outer_boundary(p)
     warn_cutoff(p)
     isdir(outdir) && println("  overwriting the run files in existing ", outdir)
-    data = run_evolution(p)
+    # MMIEF_STREAM=1: print each waveform sample to stdout while the run is
+    # going (used by the GitHub workflow, so a timed-out job keeps its data).
+    stream = get(ENV, "MMIEF_STREAM", "0") == "1" ? stdout : nothing
+    if stream !== nothing
+        println("SAMPLE columns: t,f,",
+                join([@sprintf("phi_J%g", J/p.M0) for J in p.observers], ","),
+                isempty(p.observers_r) ? "" : ",",
+                join([@sprintf("phi_r%g", x/p.M0) for x in p.observers_r], ","))
+    end
+    data = run_evolution(p; stream=stream)
     saved = save_run(data, outdir)
     cp(path, joinpath(saved, "parameters.toml"); force=true)
     println("Saved run: ", saved)

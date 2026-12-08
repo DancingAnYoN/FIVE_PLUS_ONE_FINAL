@@ -24,6 +24,7 @@ jobs:
         shell: bash
         env:
           PARAMS: ${{ inputs.params }}
+          MMIEF_STREAM: "1"
         run: |
           julia --project=. -e 'using Pkg; Pkg.instantiate()'
           julia --project=. scripts/run.jl "$PARAMS"

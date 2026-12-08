@@ -205,6 +205,16 @@ function vacuum_rhs(;dr::Float64=0.5, rmax::Float64=70.0, dimension::Int=6,
             horizon_error=u[1,IA]*r[1]*u[1,IB]-1)
 end
 
+# One line per stored sample, "SAMPLE t,f,phi(J_1),...,phi(r_1),...", flushed at
+# once, so a run that is killed (e.g. by a CI time limit) keeps its waveform
+# up to that time in the log.
+function stream_sample(io::IO,data)
+    vals=[data.times[end]; data.shifts[end];
+          [s[end] for s in data.signals]; [s[end] for s in data.signals_r]]
+    println(io,"SAMPLE ",join((@sprintf("%.17e",v) for v in vals),","))
+    flush(io)
+end
+
 """Evolve the D-dimensional (default 5+1) Einstein--Klein--Gordon MMIEF system from `initial_data(p)`
 to `p.tmax`.
 
@@ -212,9 +222,10 @@ The freely advanced radial fields are B, Phi, Pi, phi; the scalar ODE is f.
 The `a` column is reconstructed on each of four RK4 stages. `A` is obtained
 from the momentum constraint at RHS evaluation.
 
-Returns a `RunData`; save it with `save_run`.
+Returns a `RunData`; save it with `save_run`. With `stream = io`, every stored
+sample is also written to `io` as it is taken (see `stream_sample`).
 """
-function run_evolution(p::Config;verbose::Bool=true)
+function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=nothing)
     T=float_type(p)
     r,u=initial_data(p,T)
     f=zero(T)
@@ -265,6 +276,7 @@ function run_evolution(p::Config;verbose::Bool=true)
         end
         if t+1e-10>=next_sample || t>=p.tmax-1e-12
             store_sample!(data,t,u,f,preproj;r=r)
+            stream === nothing || stream_sample(stream,data)
             next_sample+=p.output_dt
         end
         if t+1e-10>=next_frame || t>=p.tmax-1e-12
@@ -277,6 +289,7 @@ function run_evolution(p::Config;verbose::Bool=true)
                     Float64(t/p.M0),Float64(d.M_h),Float64(f),Float64(d.ham_l2),
                     Float64(d.horizon_error))
             next_report+=25*p.M0
+            flush(stdout)
         end
     end
     data.final_state=Float64.(u)
