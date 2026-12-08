@@ -8,7 +8,9 @@ use the two more general skills for reusable derivations or algorithms.
 ## Scope and scientific status
 
 - The repository implements a **constraint-solved**, spherically symmetric,
-  massless Einstein–Klein–Gordon (EKG) evolution in modified ingoing
+  massless Einstein–Klein–Gordon (EKG) evolution in **D spacetime dimensions,
+  default D = 6 (5+1)** (`Config.dimension`, `[physics] dimension`; n = D - 2,
+  kappa_D = 8 pi; D = 4 is the original 3+1 solver and the regression oracle) in modified ingoing
   Eddington–Finkelstein (MMIEF) coordinates, inspired by Marsa–Choptuik (1996):
   `B, Phi, Pi, varphi, f` are evolved; `a`, `A`, `fdot` are solved at every RK4 stage.
 - This is a **research prototype**, not a convergence-validated QNM/Price-tail solver.
@@ -20,9 +22,11 @@ use the two more general skills for reusable derivations or algorithms.
 
 ## Mandatory mathematical conventions
 
-- Signature `(-,+,+,+)`, units `G=c=1`, MTW curvature conventions.
+- Signature `(-,+,...,+)`, units `G_D=c=1`, MTW curvature conventions.
+- `M0` is the length unit: horizon radius `r_h = 2 M0` in every D; Tangherlini
+  mass parameter `mu0 = (2 M0)^(D-3)`; written masses are scales `mu^(1/(D-3))/2`.
 - Extrinsic curvature `K_ij = -(1/2) L_n gamma_ij`.
-- Metric `ds²=-alpha² dt²+a²(dr+beta dt)²+J² dOmega²`.
+- Metric `ds²=-alpha² dt²+a²(dr+beta dt)²+J² dOmega²_{D-2}`.
 - Gauge: `J=r+f(t)` and `alpha=a(1-beta)`; `r` is the fixed numerical grid.
 - `A=K^r_r`, `B=K^theta_theta`, `Phi=partial_r(varphi)`,
   `Pi=(a/alpha)(partial_t(varphi)-beta Phi)`.
@@ -71,6 +75,9 @@ use the two more general skills for reusable derivations or algorithms.
 10. If you cannot execute Julia/GLMakie, say so and report only the checks done.
 
 ## QNM/tail discipline
+
+The references below are for D = 4. For D = 6 no QNM or tail reference is
+implemented; `check_qnm_vs_theory.jl` and `fit_ringdown.jl` refuse D ≠ 4 runs.
 
 - The scalar spherical fundamental Schwarzschild reference is
   `M_f omega = 0.110455 - 0.104896 i` using `exp(-i omega T)`.

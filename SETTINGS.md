@@ -11,7 +11,7 @@ julia --project=. scripts/run.jl my_run.toml [--plot]
 
 ## 1. File format
 
-The file has up to six tables. Every key is optional: a missing key takes the
+The file has up to seven tables. Every key is optional: a missing key takes the
 default below. An unknown table or key, a wrong type, or a value that fails the
 checks of Section 3 stops the run with an error naming the file and the key.
 
@@ -22,8 +22,9 @@ With `M0 = 1` (the default) the numbers are used as written.
 |---|---|---|---|
 | `[output]` | `name` | file name without `.toml` | output folder `results/<name>/` |
 | | `plot` | `false` | render `tail_loglog.png` with the `viz/` environment (also `--plot`) |
-| `[initial_data]` | `M0` | 1.0 | initial black-hole mass; the horizon is held at r_h = 2·M0 |
-| | `pulse_amplitude` | 1e-4 | amplitude ε; 0 gives a vacuum Schwarzschild run (not scaled by M0) |
+| `[physics]` | `dimension` | 6 | spacetime dimension D ≥ 4 (integer, not scaled): 6 = the 5+1 system, 4 = the original 3+1 one |
+| `[initial_data]` | `M0` | 1.0 | length unit; the horizon is held at r_h = 2·M0 (in D = 4 the black-hole mass; Tangherlini mass parameter μ0 = (2·M0)^(D-3)) |
+| | `pulse_amplitude` | 1e-4 | amplitude ε; 0 gives a vacuum Schwarzschild–Tangherlini run (not scaled by M0) |
 | | `pulse_r0` | 20 | pulse centre r0 |
 | | `pulse_sigma` | 2 | pulse width σ |
 | | `cutoff_start`, `cutoff_end` | 6, 9 | φ ≡ 0 for r ≤ cutoff_start, unmodified for r ≥ cutoff_end |

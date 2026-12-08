@@ -1,5 +1,17 @@
 # Validation status and scientific limitations
 
+**5+1 port.** The solver now runs in D dimensions (default D = 6). The 5+1
+equations of the notes (Sec. 5.3) were checked symbolically (SymPy, n = 2, 3,
+4): the Tangherlini IEF slice satisfies both constraints and is stationary;
+the mass-parameter ODE follows from the constraints; the horizon-locking law
+ḟ = κJ²(Π+Φ)²/(n(n-1)a²) is the unique solution of ∂_t(aJB) = 0 at aJB = 1;
+the generalised Fortran K^r_r keeps X = arB - a² + 1 at zero where Π = Φ.
+In code, D = 4 must reproduce the stored 3+1 reference output, and the D = 6
+tests cover vacuum stationarity, horizon locking, the mass budget during
+accretion and a two-resolution Hamiltonian-residual check. None of the
+physics acceptance checks of Section 3 have been done for D = 6, and the
+D = 4 QNM and tail references below do not apply there.
+
 The software checks below pass; the physics acceptance checks of Section 3 are
 not done. Passing tests show that the code does what it is written to do, not
 that its QNM or tail results are physically converged.

@@ -1,9 +1,14 @@
-# MMIEF — Julia Einstein–Klein–Gordon solver
+# MMIEF — Julia Einstein–Klein–Gordon solver in 5+1 dimensions
 
 Spherically symmetric, massless Einstein–Klein–Gordon evolution of a scalar
-pulse falling onto a Schwarzschild black hole, in minimally modified ingoing
-Eddington–Finkelstein (MMIEF) coordinates after Marsa & Choptuik,
-[Phys. Rev. D 54, 4929 (1996)](https://arxiv.org/abs/gr-qc/9607034).
+pulse falling onto a Schwarzschild–Tangherlini black hole in **D = 6 (5+1)
+spacetime dimensions**, in minimally modified ingoing Eddington–Finkelstein
+(MMIEF) coordinates after Marsa & Choptuik,
+[Phys. Rev. D 54, 4929 (1996)](https://arxiv.org/abs/gr-qc/9607034), with the
+5+1 equations of P. Rykała's notes *Wonders of Self-Gravitating Scalar Fields*
+(Sec. 5.3). The code is written for any D ≥ 4 (`[physics] dimension`, default
+6); D = 4 reproduces the 3+1 solver of `tails_three_plus_one` (branch
+`reconstruction`), whose stored output is the regression oracle.
 Method of lines with fourth-order finite differences and RK4: `B`, `Φ`, `Π`,
 `φ` and the horizon shift `f` are evolved, while `a` (Hamiltonian constraint),
 `A` (momentum constraint) and `ḟ` (horizon locking) are solved at every RK4
