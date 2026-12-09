@@ -1,0 +1,22 @@
+# Amplitude-scaling check of the late tail (linear ~ eps, nonlinear ~ eps^3).
+[output]
+name = "amp_2e-4"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+pulse_amplitude = 2e-4
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = "auto"
+
+[time]
+tmax = 400.0
+
+[observers]
+J = [30.0]
+r = [30.0]
