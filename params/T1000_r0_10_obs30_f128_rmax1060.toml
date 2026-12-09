@@ -1,0 +1,30 @@
+# Float128 (IEEE quad) rerun of the t = 1000 M0 case: pulse at r0 = 10 M0,
+# field recorded at J = 30 M0 and r = 30 M0, dr = 0.125 (converged against
+# dr = 0.05 in Float64).
+# rmax = 1060: the small initial-data disturbance from the outer boundary reaches r = 30
+# only at t ≈ 1030 > tmax (with rmax = 560 it arrived at t ≈ 530). Long: use
+# .github/workflows/run_long.yml (checkpointed, two 5.5 h jobs).
+#   julia --project=. scripts/run.jl params/T1000_r0_10_obs30_f128_rmax1060.toml
+[output]
+name = "T1000_r0_10_obs30_f128_rmax1060"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float128"
