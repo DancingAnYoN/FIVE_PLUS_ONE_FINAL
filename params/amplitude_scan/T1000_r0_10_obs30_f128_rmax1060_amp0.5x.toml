@@ -1,0 +1,33 @@
+# Amplitude scan: pulse_amplitude = 5e-5 (0.5 x the default 1e-4); otherwise identical to
+# params/T1000_r0_10_obs30_f128_rmax1060.toml.
+# Float128 (IEEE quad) rerun of the t = 1000 M0 case: pulse at r0 = 10 M0,
+# field recorded at J = 30 M0 and r = 30 M0, dr = 0.125 (converged against
+# dr = 0.05 in Float64).
+# rmax = 1060: the small initial-data disturbance from the outer boundary reaches r = 30
+# only at t ≈ 1030 > tmax (with rmax = 560 it arrived at t ≈ 530). Long: use
+# .github/workflows/run_long.yml (checkpointed, two 5.5 h jobs).
+#   julia --project=. scripts/run.jl params/amplitude_scan/T1000_r0_10_obs30_f128_rmax1060_amp0.5x.toml
+[output]
+name = "T1000_r0_10_obs30_f128_rmax1060_amp0.5x"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_r0 = 10.0
+pulse_amplitude = 5e-5
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float128"
