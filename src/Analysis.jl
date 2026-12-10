@@ -13,8 +13,10 @@ Model on the window [tlo, thi], with τ = t - tlo and no constant offset:
 
 For each (γM, ωM) on a grid the amplitudes C, S are solved exactly by linear
 least squares; the pair with the smallest residual wins. A 30×30 coarse grid
-over `box` = (γM_min, γM_max, ωM_min, ωM_max) is followed by a 23×23
-refinement around the best point. The default box surrounds the D = 4
+over `box` = (γM_min, γM_max, ωM_min, ωM_max) is followed by `refinements`
+23×23 grids over ±4 steps of the previous grid around the best point (each
+step 0.36 times the previous one; the scripts use 5 refinements, a final step
+of ≈ 2e-4 of the box width). The default box surrounds the D = 4
 Schwarzschild scalar l = 0 mode; scripts/reference_values.jl gives the box for
 other dimensions (`qnm_coarse_box`). Pass `t` as the observer time T = t - f
 and `mass` as the final mass, so γM and ωM are dimensionless.
@@ -22,21 +24,23 @@ and `mass` as the final mass, so γM and ωM are dimensionless.
 function fit_qnm(t::Vector{Float64}, y::Vector{Float64};
                  tlo::Float64=45.0, thi::Float64=100.0,
                  mass::Float64=1.0,
-                 box::NTuple{4,Float64}=(0.045,0.16,0.055,0.18))
+                 box::NTuple{4,Float64}=(0.045,0.16,0.055,0.18),
+                 refinements::Int=1)
     inds=findall(i -> tlo<=t[i]<=thi, eachindex(t))
     length(inds)>=25 || return nothing
     tt=[t[i]-tlo for i in inds]
     yy=y[inds]
     best=(Inf, 0.0,0.0,0.0,0.0)
     # Dimensionless search in M omega around the expected mode.
-    for (gmin,gmax,wmin,wmax,nsteps) in ((box...,30),
-                                          (NaN,NaN,NaN,NaN,23))
-        if isnan(gmin)
+    gmin,gmax,wmin,wmax=box; nsteps=30
+    for pass in 0:refinements
+        if pass>0
+            # ±4 steps of the previous grid around the best point, 23 points.
             _,g0,w0,_,_=best
-            dg=(box[2]-box[1])/(30-1)*2
-            dw=(box[4]-box[3])/(30-1)*2
-            gmin=max(0.44*box[1],g0-2dg); gmax=g0+2dg
-            wmin=max(0.36*box[3],w0-2dw); wmax=w0+2dw
+            dg=(gmax-gmin)/(nsteps-1); dw=(wmax-wmin)/(nsteps-1)
+            gmin=max(0.44*box[1],g0-4dg); gmax=g0+4dg
+            wmin=max(0.36*box[3],w0-4dw); wmax=w0+4dw
+            nsteps=23
         end
         for gammaM in range(gmin,gmax,length=nsteps), omegaM in range(wmin,wmax,length=nsteps)
             gamma=gammaM/mass; omega=omegaM/mass
@@ -283,13 +287,21 @@ function fit_two_tails(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
     function project(xx)
         Xp = hcat(exp.(-p1 .* lt .+ xx[1] .* u .+ xx[2] .* u.^2) .* winv,
                   exp.(-p2 .* lt .+ xx[3] .* u .+ xx[4] .* u.^2) .* winv)
-        cp = lstsq_small(Xp, ones(n))
-        rp = cp[1] .* view(Xp,:,1) .+ cp[2] .* view(Xp,:,2) .- 1
-        return rp, cp
+        # A trial point whose basis over- or underflows is rejected (infinite cost).
+        all(isfinite, Xp) || return fill(Inf, n), [NaN, NaN]
+        cf = try
+            lstsq_small(Xp, ones(n))
+        catch err
+            err isa ErrorException || rethrow()
+            return fill(Inf, n), [NaN, NaN]
+        end
+        rp = cf[1] .* view(Xp,:,1) .+ cf[2] .* view(Xp,:,2) .- 1
+        return rp, cf
     end
     x = zeros(4)
     r, c = project(x)
     cost = sum(abs2, r)
+    isfinite(cost) || error("The two tails are not separable on this window (degenerate basis)")
     lambda = 1e-3
     iterations = 0
     for it in 1:maxiter
@@ -301,6 +313,7 @@ function fit_two_tails(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
             xm = copy(x); xm[j] -= h
             Jm[:, j] .= (project(xp)[1] .- project(xm)[1]) ./ (2h)
         end
+        all(isfinite, Jm) || break
         colnorm = [max(sqrt(sum(abs2, view(Jm,:,j))), 1e-300) for j in 1:4]
         accepted = false
         while lambda < 1e14
@@ -310,7 +323,12 @@ function fit_two_tails(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
             for j in 1:4
                 Dm[j, j] = sqrt(lambda)*colnorm[j]
             end
-            delta = lstsq_small(vcat(Jm, Dm), vcat(-r, zeros(4)))
+            delta = try
+                lstsq_small(vcat(Jm, Dm), vcat(-r, zeros(4)))
+            catch err
+                err isa ErrorException || rethrow()
+                fill(NaN, 4)          # degenerate step: rejected below
+            end
             xn = x .+ delta
             rn, cn = project(xn)
             costn = sum(abs2, rn)

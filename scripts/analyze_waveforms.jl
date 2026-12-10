@@ -27,7 +27,7 @@ function analyze_main(args::Vector{String}=ARGS)
     for (name,phi) in series
         @printf("%s; max |phi| = %.5e\n",name,maximum(abs,phi))
         fit = ref === nothing ? nothing :
-              fit_qnm(times,phi;tlo=tlo,thi=min(thi,times[end]),mass=M,box=qnm_coarse_box(ref))
+              fit_qnm(times,phi;tlo=tlo,thi=min(thi,times[end]),mass=M,box=qnm_coarse_box(ref),refinements=5)
         if fit===nothing
             println("    QNM fit unavailable (short run or no reference mode).")
         else

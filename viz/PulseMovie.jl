@@ -10,7 +10,7 @@ export make_pulse_movie
 
 """
     make_pulse_movie(data::RunData; outdir="results/pulse_movie", fps=24,
-                     every=1, radial_max=nothing, show_window=false)
+                     every=1, radial_max=nothing, tmax=nothing, show_window=false)
 
 Render a focused MP4 of the *computed* MMIEF scalar field using saved solver
 snapshots. The vertical marker is the apparent horizon at physical areal
@@ -18,6 +18,9 @@ radius J_h=2M0+f(t). The left plot uses physical areal radius J; the bottom
 right spacetime diagram uses the fixed numerical coordinate r and therefore
 is exactly aligned across snapshot times. `radial_max` (largest J/M0 shown)
 defaults to max(50, 3.75 r0/M0): 50 for the default pulse at r0 = 10 M0.
+`tmax` (last time shown, in units of M0) defaults to 20 M0 after the pulse has
+left that window (|Jφ| below 1e-3 of its maximum for J ≤ radial_max), about
+t = 80 M0 for the default run, so the movie does not end in a long empty stretch.
 
 No artificial propagation or absorption is injected into the frames.
 """
@@ -25,6 +28,7 @@ function make_pulse_movie(data::RunData;
                           outdir::AbstractString=joinpath("results", "pulse_movie"),
                           fps::Int=24, every::Int=1,
                           radial_max::Union{Nothing,Real}=nothing,
+                          tmax::Union{Nothing,Real}=nothing,
                           show_window::Bool=false)
     GLMakie.activate!()
     mkpath(outdir)
@@ -34,9 +38,6 @@ function make_pulse_movie(data::RunData;
     nframes >= 2 || error("At least two saved snapshots are needed to make a movie")
     every >= 1 || error("every must be >= 1")
     fps >= 1 || error("fps must be >= 1")
-    # Every `every`-th snapshot, always ending on the last one.
-    frames=collect(1:every:nframes)
-    frames[end] != nframes && push!(frames, nframes)
     # Grid points at which snapshots were stored.
     rvec=data.r[1:p.profile_stride:end]
     nr=length(rvec)
@@ -53,6 +54,15 @@ function make_pulse_movie(data::RunData;
     radial_max=something(radial_max, max(50.0, 3.75*p.pulse_r0/M))
     jmax=min(Float64(radial_max), (data.r[end]+minimum(data.frame_shift))/M)
     jmax>3 || error("radial_max must extend beyond the horizon")
+    # Last snapshot shown: tmax, or 20 M0 after the pulse has left the window.
+    inwin=findall(r -> r/M <= jmax, rvec)     # fixed grid r; J = r + f
+    famp=[maximum(abs, view(prof, inwin); init=0.0) for prof in normalized]
+    klast=something(findlast(>=(1e-3*amplitude), famp), nframes)
+    tshow=tmax === nothing ? data.frame_times[klast] + 20M : Float64(tmax)*M
+    nshow=clamp(searchsortedlast(data.frame_times, tshow + 1e-9), 2, nframes)
+    # Every `every`-th snapshot up to nshow, always ending on nshow.
+    frames=collect(1:every:nshow)
+    frames[end] != nshow && push!(frames, nshow)
 
     fig=Figure(size=(1480,900),fontsize=18,backgroundcolor=RGBf(0.98,0.985,0.995))
     hole = p.dimension == 4 ? "a Schwarzschild black hole" :
@@ -97,7 +107,7 @@ function make_pulse_movie(data::RunData;
     axislegend(ax_pulse,position=:rt,labelsize=15)
 
     # Horizon growth is small for epsilon=1e-4 but not zero in the coupled run.
-    total_t=max(data.frame_times[end]/M,0.5)
+    total_t=max(data.frame_times[nshow]/M,0.5)
     mchanges=mscale .* ((data.masses_h .- mh_initial)./M)
     mmax=max(maximum(mchanges),1e-5)
     mass_line=Observable(Point2f[])

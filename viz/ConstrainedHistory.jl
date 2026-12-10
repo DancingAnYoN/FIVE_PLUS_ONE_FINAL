@@ -29,11 +29,25 @@ function plot_constraint_solved_history(data::RunData;
     series=[[(@sprintf("J = %g M₀",J/M),data.signals[i]) for (i,J) in enumerate(p.observers)];
             [(@sprintf("r = %g M₀",r/M),data.signals_r[i]) for (i,r) in enumerate(p.observers_r)]]
     early=findall(<=(200.0),t)
+    # Log–log limits: down to a third of the smallest |φ| after the peak, from
+    # the first time |φ| exceeds that (before it, φ is the exponentially small
+    # Gaussian tail of the initial data); as log_plot_window in scripts/reference_values.jl.
+    ylo=Inf; tlo=Inf
     for (i,(name,y)) in enumerate(series)
         color=palette[mod1(i,length(palette))]
         lines!(ax1,t[early],y[early];color=color,linewidth=2,label=name)
         keep=findall(k->t[k]>0 && y[k]!=0,eachindex(t))
         lines!(ax2,t[keep],abs.(y[keep]);color=color,linewidth=2,label=name)
+        isempty(keep) && continue
+        a=abs.(y); ip=argmax(a)
+        late=filter(>(0),a[ip:end])
+        yl=isempty(late) ? a[ip]*1e-12 : minimum(late)/3
+        i0=something(findfirst(k->t[k]>0 && a[k]>=yl,eachindex(t)),keep[1])
+        ylo=min(ylo,yl); tlo=min(tlo,t[i0])
+    end
+    if isfinite(ylo)
+        xlims!(ax2,tlo,1.1*t[end])
+        ylims!(ax2,ylo,nothing)
     end
     lines!(ax3,t,(data.masses_h .- data.masses_h[1]) ./ M;label="Horizon",linewidth=2.4,color=:firebrick)
     # "L₂" labels are RMS values from Diagnostics; 1e-25 avoids log10(0).

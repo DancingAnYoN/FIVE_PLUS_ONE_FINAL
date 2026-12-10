@@ -102,10 +102,15 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     C = split_amplitudes(eps, Y, nterms)
     a1, a3 = C[:, 1], C[:, 2]
     C2 = nterms == 3 ? split_amplitudes(eps, Y, 2) : nothing
-    # Largest relative misfit of the split after the early transient.
+    # Largest misfit of the split after the early transient, relative to the
+    # local envelope of φ/ε (max over the runs and ±10 M0), so that zero
+    # crossings of the ringdown do not dominate it.
     model = hcat([sum(C[:, k] .* eps[j]^(2k - 2) for k in 1:nterms) for j in 1:n]...)
     late = findall(>=(100M), t)
-    misfit = isempty(late) ? NaN : maximum(abs.(model[late, :] .- Y[late, :]) ./ abs.(Y[late, :]))
+    amax = vec(maximum(abs, Y; dims=2))
+    envelope(i) = maximum(view(amax, searchsortedfirst(t, t[i] - 10M):searchsortedlast(t, t[i] + 10M)))
+    misfit = isempty(late) ? NaN :
+        maximum(maximum(abs, view(model, i, :) .- view(Y, i, :)) / envelope(i) for i in late)
 
     csv = joinpath(out, "amplitude_scan_$observer.csv")
     open(csv, "w") do io
@@ -137,13 +142,19 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
         lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=cols[j], linewidth=2,
                label=@sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show))
     end
+    wins = [log_plot_window(t[k10], Y[k10, j]) for j in 1:n if any(!iszero, Y[k10, j])]
+    if !isempty(wins)
+        tl = minimum(w[1] for w in wins)/M
+        xlims!(ax, tl, 1.05*t[end]/M); ax.xticks = log_ticks(tl, 1.05*t[end]/M)
+        ylims!(ax, minimum(w[2] for w in wins), nothing)
+    end
     axislegend(ax, position=:lb)
     push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig)
 
     # 2. Linear and cubic parts at eps_show, with the reference tails.
     fig = Figure(size=(1150, 760), fontsize=17)
     ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ|",
-              title=@sprintf("Linear and cubic parts at ε = %g (φ/ε = a₁ + a₃ε²%s fitted per time over %d runs, misfit ≤ %.1e after t = 100 M₀)\n",
+              title=@sprintf("Linear and cubic parts at ε = %g (φ/ε = a₁ + a₃ε²%s fitted per time over %d runs, misfit ≤ %.1e of the envelope after t = 100 M₀)\n",
                              eps_show, nterms == 3 ? " + a₅ε⁴" : "", n, misfit) * sub, titlealign=:left)
     k50 = findall(>=(50M), t)
     jshow = findfirst(r -> isapprox(r.eps, eps_show; rtol=1e-9), runs)
@@ -173,6 +184,7 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
         lines!(ax, tg ./ M, factor .* abs(part[ia]) .* (t[ia] ./ tg).^rf.p; color=TXT2, linestyle=:dash,
                linewidth=1.5, label=@sprintf("%s (×%g, anchored at t/M₀ = %.0f)", rf.label, factor, t[ia]/M))
     end
+    xlims!(ax, 0.95*t[k50[1]]/M, 1.05*tend/M); ax.xticks = log_ticks(0.95*t[k50[1]]/M, 1.05*tend/M)
     axislegend(ax, position=:lb)
     push!(paths, joinpath(out, "amplitude_scan_fig2_linear_cubic_split.png")); save(paths[end], fig)
 
@@ -197,7 +209,7 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     push!(paths, joinpath(out, "amplitude_scan_fig3_local_slopes.png")); save(paths[end], fig)
 
     println("Amplitude scan at ", observer, " over ε = ", join([@sprintf("%g", e) for e in eps], ", "),
-            @sprintf(": split misfit ≤ %.2e after t = 100 M0", misfit))
+            @sprintf(": split misfit ≤ %.2e of the local envelope after t = 100 M0", misfit))
     if !isempty(cs)
         for (c1, c2) in ((300, 400), (400, 500), (500, 600), (700, 800), (900, 1000))
             c2*M <= tend || continue

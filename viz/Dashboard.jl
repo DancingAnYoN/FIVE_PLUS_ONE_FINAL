@@ -6,7 +6,7 @@ module Dashboard
 using GLMakie
 using Printf
 using MMIEF: RunData, fit_qnm, local_power_index
-using ..ReferenceValues: qnm_reference, qnm_coarse_box, tail_references, default_qnm_windows,
+using ..ReferenceValues: qnm_reference, qnm_coarse_box, tail_references, default_qnm_windows, log_plot_window,
                          EARLY_ANCHOR, observer_name
 
 export make_dashboard
@@ -94,7 +94,7 @@ function make_dashboard(data::RunData;
     tlo, thi = default_qnm_windows(D)[3] .* M
     if ref !== nothing && T[end] >= thi && maximum(abs, refwave) > 1e-300
         fit = fit_qnm(T, refwave; tlo=tlo, thi=thi, mass=data.masses_h[end],
-                      box=qnm_coarse_box(ref))
+                      box=qnm_coarse_box(ref), refinements=5)
     end
     lpis = [local_power_index(T, signal;
                 peak_halfwidth=12*M, fit_halfwidth=24*M, tstart=(D == 6 ? 140 : 100)*M)
@@ -195,6 +195,16 @@ function make_dashboard(data::RunData;
     end
     axislegend(ax_wave, position=:rt)
     axislegend(ax_tail, position=:lb)
+    # Log–log limits from the arrival of the pulse at the observers to the end,
+    # down to the smallest tail value (log_plot_window): earlier samples are the
+    # exponentially small Gaussian tail of the initial data.
+    if any(s -> any(!iszero, s), signals)
+        wins = [log_plot_window(times ./ M, s) for s in signals if any(!iszero, s)]
+        tl = minimum(w[1] for w in wins); yl = minimum(w[2] for w in wins)
+        peak = maximum(maximum(abs, s) for s in signals)
+        xlims!(ax_tail, log10(tl), log10(max(times[end]/M, 1.0)) + 0.05)
+        ylims!(ax_tail, log10(yl) - 0.5, log10(peak) + 0.5)
+    end
 
     ham_obs = Observable(Point2f[])
     def_obs = Observable(Point2f[])

@@ -11,7 +11,7 @@ using Printf
 export run_config_value, run_dimension, run_summary, qnm_reference, qnm_search_box,
        qnm_coarse_box, tail_references, parse_slopes, superscript, EARLY_ANCHOR,
        default_tail_tmin, default_ringdown_window, default_qnm_windows,
-       Waveform, read_waveforms, observer_label, observer_name
+       Waveform, read_waveforms, observer_label, observer_name, log_plot_window, log_ticks
 
 # ---------------------------------------------------------------------------
 # Scalar l = 0 fundamental quasinormal mode, ω = ω_R - iΓ for exp(-iωt), in
@@ -202,6 +202,51 @@ function read_waveforms(run_dir::AbstractString)
     end
     isempty(out) && error("No phi_J<J>.csv or phi_r<r>.csv files in $run_dir")
     return sort(out; by=w -> (w.kind == :J ? 0 : 1, w.radius))
+end
+
+# ---------------------------------------------------------------------------
+# Log-axis limits for waveforms. Before the pulse arrives, φ at an observer is
+# the exponentially small Gaussian tail of the initial data (|φ| down to
+# 1e-45 at r = 30); on a log axis it would take most of the range.
+
+"""
+    log_plot_window(t, phi; margin=3.0) -> (tlo, ylo)
+
+Lower limits for |φ| on a log axis: `ylo` is the smallest nonzero |φ| from
+the peak of |φ| to the end, divided by `margin` (so the whole tail is shown),
+and `tlo` the first time with |φ| >= ylo (at least the first t > 0).
+"""
+function log_plot_window(t::AbstractVector{<:Real}, phi::AbstractVector{<:Real}; margin::Real=3.0)
+    a = abs.(Float64.(phi))
+    ip = argmax(a)
+    late = filter(>(0), a[ip:end])
+    ylo = isempty(late) ? a[ip]*1e-12 : minimum(late)/margin
+    i0 = something(findfirst(i -> t[i] > 0 && a[i] >= ylo, eachindex(t)),
+                   something(findfirst(>(0), t), 1))
+    return Float64(t[i0]), ylo
+end
+
+"""
+    log_ticks(lo, hi) -> (values, labels)
+
+Ticks for a log time axis with plain-number labels: 1, 2, 5 × 10^k inside
+[lo, hi] (only 10^k when that gives more than eight ticks). Makie's default
+log ticks show fractional exponents (10^1.2) on ranges shorter than a few decades.
+"""
+function log_ticks(lo::Real, hi::Real)
+    lo > 0 && hi > lo || return (Float64[], String[])
+    cands = Float64[]; decades = Float64[]
+    for k in floor(Int, log10(lo)):ceil(Int, log10(hi)), m in (1, 2, 5)
+        v = m*10.0^k
+        lo <= v <= hi || continue
+        push!(cands, v)
+        m == 1 && push!(decades, v)
+    end
+    length(cands) > 8 && (cands = decades)
+    length(cands) < 2 && (cands = [lo, sqrt(lo*hi), hi])    # less than a factor 2
+    labels = [v >= 1 && isinteger(round(v; sigdigits=3)) ? @sprintf("%d", round(Int, v)) :
+              @sprintf("%.3g", v) for v in cands]
+    return cands, labels
 end
 
 end # module ReferenceValues

@@ -20,6 +20,9 @@ include(joinpath(@__DIR__, "fit_tail.jl"))   # read_tail_fits, read_two_tail_fit
 const LPI_HALFWIDTH = 25.0   # half-width of the local log–log fit window, in M0
 const PALETTE = [:dodgerblue, :darkorange, :seagreen, :purple, :firebrick, :goldenrod]
 const REF_STYLES = [:dash, :dashdot, :dot, :dashdotdot]
+# Fit lines, one colour per observer: single tail fits and two-tail fits.
+const FIT_COLORS = [:red, :magenta3, :darkgreen, :saddlebrown]
+const FIT2_COLORS = [:black, :gray45, :navy, :olive]
 
 """
     make_tail_plot(run_dir; slopes=nothing, observer_time=false, show_window=false) -> path
@@ -96,15 +99,16 @@ function make_tail_plot(run_dir::AbstractString; slopes=nothing, observer_time::
         isempty(good) || (pmax_seen = max(pmax_seen, maximum(slope[good])))
         any_index |= !isempty(good)
 
-        # Fits of scripts/fit_tail.jl on their windows: single tail (red,
-        # dashed) and two tails (black, dashed), with their local exponents.
+        # Fits of scripts/fit_tail.jl on their windows: single tail (red/magenta,
+        # dashed) and two tails (black/grey, dashed), with their local exponents.
         if haskey(fits, label)
             fp = fits[label]
             tf = range(fp.tmin, fp.tmax, length=400)
             flabel = @sprintf("fit A t^−γ e^(B/t+C/t²), %s, t ≥ %g: γ = %.4f", label, fp.tmin/M, fp.gamma)
-            lines!(ax1, tf ./ M, abs.(tail_model.(Ref(fp), tf)); color=:red, linestyle=:dash,
+            fcol = FIT_COLORS[mod1(k, length(FIT_COLORS))]
+            lines!(ax1, tf ./ M, abs.(tail_model.(Ref(fp), tf)); color=fcol, linestyle=:dash,
                    linewidth=3, label=flabel)
-            lines!(ax2, tf ./ M, fp.gamma .+ fp.B ./ tf .+ 2 .* fp.C ./ tf.^2; color=:red,
+            lines!(ax2, tf ./ M, fp.gamma .+ fp.B ./ tf .+ 2 .* fp.C ./ tf.^2; color=fcol,
                    linestyle=:dash, linewidth=3, label=flabel)
             @printf("  %s: fit A t^-gamma exp(B/t + C/t^2) on t in [%g, %g]: A = %.5e, gamma = %.5f, B = %.3f, C = %.2f, rms ln-residual = %.2e\n",
                     name, fp.tmin, fp.tmax, fp.A, fp.gamma, fp.B, fp.C, fp.rms)
@@ -114,13 +118,14 @@ function make_tail_plot(run_dir::AbstractString; slopes=nothing, observer_time::
             tf = range(f2.tmin, f2.tmax, length=400)
             m2 = two_tail_model.(Ref(f2), tf)
             flabel = @sprintf("fit W₁t^−%g e^(…) + W₂t^−%g e^(…), %s", f2.p1, f2.p2, label)
-            lines!(ax1, tf ./ M, abs.(m2); color=:black, linestyle=:dash, linewidth=2.5, label=flabel)
+            f2col = FIT2_COLORS[mod1(k, length(FIT2_COLORS))]
+            lines!(ax1, tf ./ M, abs.(m2); color=f2col, linestyle=:dash, linewidth=2.5, label=flabel)
             # Local exponent of the two-tail model, by differentiating ln|model|.
             h = 1e-4 .* tf
             pm = -(log.(abs.(two_tail_model.(Ref(f2), tf .+ h))) .-
                    log.(abs.(two_tail_model.(Ref(f2), tf .- h)))) ./
                   (log.(tf .+ h) .- log.(tf .- h))
-            lines!(ax2, tf ./ M, pm; color=:black, linestyle=:dash, linewidth=2.5, label=flabel)
+            lines!(ax2, tf ./ M, pm; color=f2col, linestyle=:dash, linewidth=2.5, label=flabel)
             @printf("  %s: two tails on t in [%g, %g]: W1 = %.5e, W2 = %.5e, rms rel. residual = %.2e\n",
                     name, f2.tmin, f2.tmax, f2.W1, f2.W2, f2.rms)
         end
@@ -167,7 +172,13 @@ function make_tail_plot(run_dir::AbstractString; slopes=nothing, observer_time::
                        text="No sign-definite tail window in range yet:\nincrease tmax",
                        fontsize=16, color=:gray40)
 
-    xlims!(ax1, max(1.0, t[findfirst(>(0), t)]/M), 1.1*t[end]/M)
+    # Start where |φ| of some observer first exceeds the lower y-limit: before
+    # that, φ is the exponentially small Gaussian tail of the initial data.
+    i0 = minimum(something(findfirst(i -> t[i] > 0 && abs(s[3][i]) >= ylo, eachindex(t)), length(t))
+                 for s in series)
+    tstart = max(0.8*t[i0]/M, t[findfirst(>(0), t)]/M)
+    xlims!(ax1, tstart, 1.1*t[end]/M)
+    ax1.xticks = log_ticks(tstart, 1.1*t[end]/M)
     ylims!(ax1, ylo, 3*ymax)
     xlims!(ax2, 0, t[end]/M)
     ylims!(ax2, 0, max(8.0, ceil(max(pmax_ref, min(pmax_seen, 20.0))) + 2))

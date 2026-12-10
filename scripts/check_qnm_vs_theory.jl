@@ -75,7 +75,7 @@ function qnm_check(run_directory::AbstractString="results/example")
                     @printf("  %12.2f %12.2f  (window outside saved data)\n", tlo/M0, thi/M0)
                     continue
                 end
-                fit = MMIEF.fit_qnm(T, phi; tlo=tlo, thi=thi, mass=Mf, box=box)
+                fit = MMIEF.fit_qnm(T, phi; tlo=tlo, thi=thi, mass=Mf, box=box, refinements=5)
                 if fit === nothing
                     @printf("  %12.2f %12.2f  (insufficient data / fit failed)\n",tlo/M0,thi/M0)
                     continue

@@ -8,7 +8,7 @@
 using Printf
 using GLMakie
 isdefined(@__MODULE__, :ReferenceValues) || include(joinpath(@__DIR__, "reference_values.jl"))
-using .ReferenceValues: qnm_reference, run_dimension, run_summary
+using .ReferenceValues: qnm_reference, run_dimension, run_summary, log_plot_window
 
 # -------------------------
 # Lightweight CSV utilities
@@ -251,7 +251,7 @@ function make_qnm_overview(run_dir::AbstractString; show_window::Bool=false)
 
     # Overview figure
     fig = Figure(size=(1700, 1100))
-    ax1 = Axis(fig[1,1], xlabel="T / M0", ylabel="ϕ", title="Observer waveforms")
+    ax1 = Axis(fig[1,1], xlabel="T / M0", ylabel="ϕ", title="Observer waveforms (ringdown)")
     ax2 = Axis(fig[1,2], xlabel="T / M0", ylabel="log10 |ϕ|", title="Amplitude envelope")
     ax3 = Axis(fig[2,1], xlabel="T / M0", ylabel="ϕ", title="Ringdown windows and fitted models")
     ax4 = Axis(fig[2,2], xlabel="observer index", ylabel="dimensionless value", title="QNM frequencies vs theory")
@@ -296,6 +296,15 @@ function make_qnm_overview(run_dir::AbstractString; show_window::Bool=false)
         end
     end
 
+    # Waveforms over the ringdown; the log panel from the arrival of the pulse
+    # down to the smallest tail value (log_plot_window).
+    tend = maximum(obs[J][1][end] for J in Jvals)
+    xlims!(ax1, 0, min(200.0, tend))
+    wins = [log_plot_window(obs[J][1], obs[J][2]) for J in Jvals if any(!iszero, obs[J][2])]
+    if !isempty(wins)
+        xlims!(ax2, max(0.0, minimum(w[1] for w in wins) - 5), tend)
+        ylims!(ax2, log10(minimum(w[2] for w in wins)) - 0.5, nothing)
+    end
     axislegend(ax1, position=:rb)
     axislegend(ax2, position=:rb)
     has_fit_lines && axislegend(ax3, position=:rb)
