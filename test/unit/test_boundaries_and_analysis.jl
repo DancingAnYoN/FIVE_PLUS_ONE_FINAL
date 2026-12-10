@@ -1,5 +1,9 @@
 using Test
 using MMIEF
+# Reference values of the scripts (D = 4 and D = 6 modes, tails, run readers);
+# included at top level so its functions are callable from the testsets.
+isdefined(@__MODULE__,:ReferenceValues) ||
+    include(joinpath(@__DIR__,"..","..","scripts","reference_values.jl"))
 
 @testset "Outer scalar boundary projection, D = $D" for D in (4, 6)
     p=test_config(dimension=D,rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0)
@@ -109,4 +113,62 @@ end
     fm=fit_qnm_tail(t .* 2,y;tlo=170.0,thi=400.0,tail=template,mass=2.0)
     @test abs(fm.omegaM-w)<1e-4 && abs(fm.gammaM-G)<1e-4
     @test fit_qnm_tail(t,y;tlo=85.0,thi=88.0) === nothing
+end
+
+@testset "Two-tail fit (D = 6: t^-6 + t^-10)" begin
+    # Exact data of the model, with parameters close to the 5+1 run's fit.
+    t=collect(300.0:0.5:1000.0)
+    W1,C1,C2,W2,D1,D2=-1.5e-4,60.0,4400.0,-2.0e5,-150.0,3.0e4
+    y=W1 .* t.^(-6) .* exp.(C1 ./ t .+ C2 ./ t.^2) .+ W2 .* t.^(-10) .* exp.(D1 ./ t .+ D2 ./ t.^2)
+    f=fit_two_tails(t,y;tmin=300.0,tmax=1000.0,p1=6,p2=10)
+    @test f.rms < 1e-10 && f.n == length(t)
+    @test isapprox(f.W1,W1;rtol=1e-6) && isapprox(f.W2,W2;rtol=1e-4)
+    @test isapprox(f.C1,C1;rtol=1e-4) && isapprox(f.D2,D2;rtol=1e-3)
+    @test_throws ErrorException fit_two_tails(t,sin.(t);tmin=300.0,p1=6,p2=10)
+    @test_throws ArgumentError fit_two_tails(t,y;tmin=300.0,p1=6,p2=6)
+end
+
+@testset "QNM fits around the D = 6 mode" begin
+    ref=ReferenceValues.qnm_reference(6)
+    w,G=ref.omegaM,ref.gammaM
+    t=collect(40.0:0.5:140.0); tau=t .- 75.0
+    y=exp.(-G .* tau) .* cos.(w .* tau .+ 0.3)
+    # The default search box surrounds the D = 4 mode and misses this one.
+    box=ReferenceValues.qnm_coarse_box(ref)
+    f=fit_qnm(t,y;tlo=75.0,thi=110.0,mass=1.0,box=box)
+    @test abs(f.omegaM/w-1) < 0.03 && abs(f.gammaM/G-1) < 0.03
+    b=ReferenceValues.qnm_search_box(ref)
+    template=-0.1 .* t.^(-6)       # comparable to the mode at the end of the window
+    g=fit_qnm_tail(t,1e-9 .* y .+ template;tlo=75.0,thi=125.0,tail=template,
+                   grange=(b[1],b[2]),wrange=(b[3],b[4]),refinements=3)
+    @test abs(g.omegaM/w-1) < 1e-4 && abs(g.gammaM/G-1) < 1e-4 && isapprox(g.kappa,1.0;rtol=0.02)
+    # D = 4 boxes reproduce the original search ranges.
+    r4=ReferenceValues.qnm_reference(4)
+    @test all(isapprox.(ReferenceValues.qnm_coarse_box(r4),(0.045,0.16,0.055,0.18);rtol=0.01))
+    @test all(isapprox.(ReferenceValues.qnm_search_box(r4),(0.03,0.25,0.03,0.25);rtol=0.02))
+end
+
+@testset "Reference values and run files" begin
+    RV=ReferenceValues
+    @test RV.qnm_reference(5) === nothing
+    @test [r.p for r in RV.tail_references(6)] == [6.0,10.0]
+    @test [r.p for r in RV.tail_references(4)] == [3.0]
+    @test RV.tail_references(8)[1].p == 16.0 && isempty(RV.tail_references(7))
+    s=RV.parse_slopes("10@150, 9@150,6@end")
+    @test [x.p for x in s] == [10.0,9.0,6.0] && s[1].anchor == 150.0 && s[3].anchor === :late
+    @test s[1].label == "t⁻¹⁰" && RV.superscript(-6) == "⁻⁶"
+    @test RV.default_ringdown_window(6) == (75.0,125.0) && RV.default_tail_tmin(6) == 300.0
+    mktempdir() do dir
+        p=test_config(dimension=6,rmax=40.0,dr=0.5,tmax=1.0,observers=[30.0],observers_r=[30.0,12.5])
+        save_run(run_evolution(p;verbose=false),dir)
+        @test RV.run_dimension(dir) == 6
+        @test RV.run_config_value(dir,"precision","x") == "Float64"
+        @test RV.run_config_value(dir,"observers_r",nothing) == [30.0,12.5]
+        @test RV.run_config_value(dir,"missing_key",42) == 42
+        w=RV.read_waveforms(dir)
+        @test [RV.observer_label(x) for x in w] == ["J30","r12.5","r30"]
+        @test RV.observer_name(w[2]) == "r = 12.5 M₀" && length(w[1].t) == length(w[1].phi)
+        @test occursin("D = 6",RV.run_summary(dir))
+    end
+    @test RV.run_dimension(mktempdir()) == 4      # no config.toml: a run saved before the port
 end

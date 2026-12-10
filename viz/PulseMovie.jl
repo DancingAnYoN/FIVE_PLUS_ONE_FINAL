@@ -4,25 +4,27 @@ module PulseMovie
 using GLMakie
 using Printf
 using MMIEF: RunData
+using ..ReferenceValues: superscript
 
 export make_pulse_movie
 
 """
     make_pulse_movie(data::RunData; outdir="results/pulse_movie", fps=24,
-                     every=1, radial_max=75.0, show_window=false)
+                     every=1, radial_max=nothing, show_window=false)
 
 Render a focused MP4 of the *computed* MMIEF scalar field using saved solver
 snapshots. The vertical marker is the apparent horizon at physical areal
 radius J_h=2M0+f(t). The left plot uses physical areal radius J; the bottom
 right spacetime diagram uses the fixed numerical coordinate r and therefore
-is exactly aligned across snapshot times.
+is exactly aligned across snapshot times. `radial_max` (largest J/M0 shown)
+defaults to max(50, 3.75 r0/M0): 50 for the default pulse at r0 = 10 M0.
 
 No artificial propagation or absorption is injected into the frames.
 """
 function make_pulse_movie(data::RunData;
                           outdir::AbstractString=joinpath("results", "pulse_movie"),
                           fps::Int=24, every::Int=1,
-                          radial_max::Real=75.0,
+                          radial_max::Union{Nothing,Real}=nothing,
                           show_window::Bool=false)
     GLMakie.activate!()
     mkpath(outdir)
@@ -48,11 +50,14 @@ function make_pulse_movie(data::RunData;
     amplitude=max(maximum(maximum(abs, profile) for profile in normalized), 1e-9)
     ymax=1.18*amplitude
     # Largest J/M0 shown: radial_max, but never beyond the grid edge.
+    radial_max=something(radial_max, max(50.0, 3.75*p.pulse_r0/M))
     jmax=min(Float64(radial_max), (data.r[end]+minimum(data.frame_shift))/M)
     jmax>3 || error("radial_max must extend beyond the horizon")
 
     fig=Figure(size=(1480,900),fontsize=18,backgroundcolor=RGBf(0.98,0.985,0.995))
-    Label(fig[0, 1:2], "Scalar pulse falling into a Schwarzschild black hole",
+    hole = p.dimension == 4 ? "a Schwarzschild black hole" :
+           "a D = $(p.dimension) Schwarzschild–Tangherlini black hole"
+    Label(fig[0, 1:2], "Scalar pulse falling into " * hole,
           fontsize=29, font=:bold, color=RGBf(0.09,0.16,0.27))
     time_label=Observable("t / M₀ = 0.0")
     Label(fig[1, 1:2], time_label, fontsize=20,
@@ -62,9 +67,14 @@ function make_pulse_movie(data::RunData;
         title="Radial scalar pulse | physical areal radius",
         xlabel="J / M₀", ylabel="J φ / (M₀ ε)",
         backgroundcolor=:white)
+    # Horizon growth is ∝ ε²: scale it by a power of ten so the axis reads O(1).
+    mh_initial=data.masses_h[1]
+    mraw=maximum(data.masses_h .- mh_initial)/M
+    mexp=mraw > 0 ? -floor(Int, log10(mraw)) : 6
+    mscale=10.0^mexp
     ax_mass=Axis(fig[2,2],
         title="Apparent-horizon growth",
-        xlabel="t / M₀", ylabel="10⁶ × (Mₕ/M₀ − 1)",
+        xlabel="t / M₀", ylabel="10" * superscript(mexp) * " × (Mₕ/M₀ − 1)",
         backgroundcolor=:white)
     ax_map=Axis(fig[3,2],
         title="Spacetime history | fixed numerical grid",
@@ -88,8 +98,7 @@ function make_pulse_movie(data::RunData;
 
     # Horizon growth is small for epsilon=1e-4 but not zero in the coupled run.
     total_t=max(data.frame_times[end]/M,0.5)
-    mh_initial=data.masses_h[1]
-    mchanges=1e6 .* ((data.masses_h .- mh_initial)./M)
+    mchanges=mscale .* ((data.masses_h .- mh_initial)./M)
     mmax=max(maximum(mchanges),1e-5)
     mass_line=Observable(Point2f[])
     lines!(ax_mass,mass_line;color=:firebrick,linewidth=3)
@@ -111,8 +120,9 @@ function make_pulse_movie(data::RunData;
     ylims!(ax_map,0,total_t)
 
     Label(fig[4,1:2],
-        "MMIEF Einstein–Klein–Gordon | Method of Lines + RK4 | " *
-        "Constrained evolution | Numerics require convergence tests",
+        @sprintf("MMIEF Einstein–Klein–Gordon, D = %d | %s | ε = %g, r₀ = %g M₀ | ",
+                 p.dimension, p.precision, p.pulse_amplitude, p.pulse_r0/M) *
+        "Method of Lines + RK4 | Constrained evolution | Numerics require convergence tests",
         fontsize=14,color=RGBf(0.35,0.42,0.49))
 
     # Draw snapshot k: pulse against J = r + f, shaded region inside the
@@ -131,7 +141,7 @@ function make_pulse_movie(data::RunData;
             Point2f(Float32(Jh),ymax), Point2f(0,ymax)]
         idx=clamp(searchsortedlast(data.times,t+1e-10),1,length(data.times))
         mass_line[]=Point2f[Point2f(Float32(data.times[j]/M),
-            Float32(1e6*(data.masses_h[j]-mh_initial)/M)) for j in 1:idx]
+            Float32(mscale*(data.masses_h[j]-mh_initial)/M)) for j in 1:idx]
         # Write only the newly revealed columns; keep future columns blank.
         for j in (last_filled[]+1):k
             map_data[:,j].=Float32.(normalized[j])

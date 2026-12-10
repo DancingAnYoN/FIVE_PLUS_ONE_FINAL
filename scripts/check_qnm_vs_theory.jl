@@ -1,4 +1,8 @@
-# Compare MMIEF scalar l=0 ringdown estimates with Schwarzschild theory.
+# Compare MMIEF scalar l=0 ringdown estimates with the fundamental mode of the
+# run's dimension (scripts/reference_values.jl): D = 4 Schwarzschild
+# M_f ω = 0.110455 - 0.104896 i, D = 6 Tangherlini M_f ω = 0.4447199 - 0.2665494 i.
+# These are raw single-mode fits without a tail term; scripts/fit_ringdown.jl
+# includes the fitted tail and is the more accurate estimate.
 # Run at project root:
 #   julia --project=. scripts/check_qnm_vs_theory.jl results/example
 # Or in VS Code Julia REPL:
@@ -12,18 +16,14 @@ using Printf
 
 # Load interpretation code at top-level to avoid Julia 1.12 world-age issues.
 include(joinpath(@__DIR__, "interpret_qnm_results.jl"))
-
-# Fundamental scalar l = 0 Schwarzschild QNM, M_f ω = 0.110455 - 0.104896 i
-# with time dependence exp(-iωT). Not the gravitational l = 2 mode.
-const SCALAR_L0_OMEGA_R = 0.110455
-const SCALAR_L0_GAMMA   = 0.104896
+isdefined(@__MODULE__, :ReferenceValues) || include(joinpath(@__DIR__, "reference_values.jl"))
+using .ReferenceValues
 
 # Fit windows are shifted between observers by MMIEF.mmief_outgoing_delay, the
-# stationary outgoing null delay in observer time on the final Schwarzschild
-# background, ΔT = (J - J_ref) + 4M ln[(J-2M)/(J_ref-2M)] (AGENTS.md). A
-# difference of Schwarzschild tortoise radii (coefficient 2M) would under-shift
-# by 2M ln[...], about 2.5M between J = 10 and 30. The delay is a heuristic
-# window shift, not a QNM fit parameter.
+# stationary outgoing null delay in observer time on the final
+# Schwarzschild–Tangherlini background of dimension D; in D = 4 it is
+# ΔT = (J - J_ref) + 4M ln[(J-2M)/(J_ref-2M)] (AGENTS.md). The delay is a
+# heuristic window shift, not a QNM fit parameter.
 
 # Fit five windows at each observer, print the fitted M_f ω_R and M_f γ with
 # their percentage deviation from the reference mode, write qnm_comparison.csv
@@ -32,8 +32,11 @@ function qnm_check(run_directory::AbstractString="results/example")
     run_dir = abspath(run_directory)
     data = MMIEF.load_run(run_dir)
     p = data.settings
-    p.dimension == 4 || error("The reference QNM (M_f ω = 0.110455 - 0.104896 i) is the D = 4 " *
-        "Schwarzschild one; this run has D = $(p.dimension). No D-dimensional reference is implemented.")
+    D = p.dimension
+    ref = qnm_reference(D)
+    ref === nothing && error("No reference scalar l = 0 QNM for D = $D; see scripts/reference_values.jl.")
+    SCALAR_L0_OMEGA_R, SCALAR_L0_GAMMA = ref.omegaM, ref.gammaM
+    box = qnm_coarse_box(ref)
     M0 = p.M0
     # Final horizon mass sets the reference frequency scale.
     Mf = data.masses_h[end]
@@ -44,8 +47,8 @@ function qnm_check(run_directory::AbstractString="results/example")
     @printf("\nMMIEF scalar l=0 fundamental QNM comparison\n")
     @printf("Run: %s\n", run_dir)
     @printf("Initial mass M0=%.9g, final horizon mass Mf=%.9g\n", M0, Mf)
-    @printf("Reference (Schwarzschild): Mf*omega_R=%.6f, Mf*gamma=%.6f\n",
-            SCALAR_L0_OMEGA_R, SCALAR_L0_GAMMA)
+    @printf("Reference (%s): Mf*omega_R=%.6f, Mf*gamma=%.6f\n",
+            ref.name, SCALAR_L0_OMEGA_R, SCALAR_L0_GAMMA)
     @printf("Reference physical frequencies: omega_R=%.9f, gamma=%.9f\n",
             SCALAR_L0_OMEGA_R/Mf, SCALAR_L0_GAMMA/Mf)
     @printf("T span [%.3f, %.3f] M0\n", T[1]/M0, T[end]/M0)
@@ -53,15 +56,14 @@ function qnm_check(run_directory::AbstractString="results/example")
 
     # These windows are proposed at J=30 M0; shift by outgoing null travel time
     # to compare approximately corresponding waveform phases at other observers.
-    baseline_windows = ((35.0,80.0), (40.0,90.0), (45.0,100.0),
-                        (50.0,110.0), (55.0,120.0))
+    baseline_windows = default_qnm_windows(D)
     J_ref = 30*M0
     out_path = joinpath(run_dir, "qnm_comparison.csv")
     open(out_path, "w") do io
         println(io, "J_over_M0,Tlo_over_M0,Thi_over_M0,Mf_omegaR,Mf_gamma,omegaR_error_pct,gamma_error_pct,relative_fit_residual")
         for (j, J) in enumerate(p.observers)
             phi = data.signals[j]
-            shift = mmief_outgoing_delay(J, J_ref, Mf)
+            shift = mmief_outgoing_delay(J, J_ref, Mf, D)
             @printf("\nObserver J/M0 = %g (outgoing delay from J = 30 M0: %.2f M0)\n",
                     J/M0, shift/M0)
             @printf("  %12s %12s %13s %13s %12s %12s %12s\n",
@@ -73,7 +75,7 @@ function qnm_check(run_directory::AbstractString="results/example")
                     @printf("  %12.2f %12.2f  (window outside saved data)\n", tlo/M0, thi/M0)
                     continue
                 end
-                fit = MMIEF.fit_qnm(T, phi; tlo=tlo, thi=thi, mass=Mf)
+                fit = MMIEF.fit_qnm(T, phi; tlo=tlo, thi=thi, mass=Mf, box=box)
                 if fit === nothing
                     @printf("  %12.2f %12.2f  (insufficient data / fit failed)\n",tlo/M0,thi/M0)
                     continue

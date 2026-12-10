@@ -1,13 +1,15 @@
 # Visualise the ringdown + tail fit of scripts/fit_ringdown.jl: one figure
-# ringdown_J<J>.png per observer, from ringdown_fit.csv and ringdown_fit_J<J>.csv.
-#   julia --project=viz scripts/render_ringdown.jl results/T1000_J30_run [--show]
-# Panels: signal with the joint model and its two parts; the ringdown with the
-# fitted tail removed; the residual; the frequencies of all windows and methods
-# against the Schwarzschild scalar l = 0 fundamental mode.
+# ringdown_<obs>.png per observer (obs = J30, r30, ...), from ringdown_fit.csv
+# and ringdown_fit_<obs>.csv.
+#   julia --project=viz scripts/render_ringdown.jl results/example [--show]
+# Panels: signal with the joint model (QNM + tail) and its two parts; the
+# ringdown with the fitted tail removed; the residual; the frequencies of all
+# windows and methods against the scalar l = 0 fundamental mode of the run's
+# dimension (scripts/reference_values.jl: D = 4 Schwarzschild, D = 6 Tangherlini).
 using GLMakie
 using Printf
-
-const RD_WR, RD_WI = 0.110455, 0.104896   # reference M_f ω_R, M_f Γ
+isdefined(@__MODULE__, :ReferenceValues) || include(joinpath(@__DIR__, "reference_values.jl"))
+using .ReferenceValues
 
 # CSV with a header row -> Dict(column => vector of strings).
 function read_columns(path::AbstractString)
@@ -22,29 +24,33 @@ end
 num(cols, name) = parse.(Float64, cols[name])
 
 """
-    make_ringdown_plot(run_dir, J; show_window=false) -> path
+    make_ringdown_plot(run_dir, label; show_window=false) -> path
 
-Save ringdown_J<J>.png in `run_dir` for the observer at areal radius J (in M0).
+Save ringdown_<label>.png in `run_dir` for the observer `label` ("J30", "r30", ...).
 """
-function make_ringdown_plot(run_dir::AbstractString, J::Real; show_window::Bool=false)
-    dec = read_columns(joinpath(run_dir, @sprintf("ringdown_fit_J%g.csv", J)))
+function make_ringdown_plot(run_dir::AbstractString, label::AbstractString; show_window::Bool=false)
+    ref = qnm_reference(run_dimension(run_dir))
+    ref === nothing && error("No reference QNM for D = $(run_dimension(run_dir))")
+    RD_WR, RD_WI = ref.omegaM, ref.gammaM
+    oname = string(label[1], " = ", label[2:end], " M₀")
+    dec = read_columns(joinpath(run_dir, "ringdown_fit_$label.csv"))
     T = num(dec, "T"); phi = num(dec, "phi"); mode = num(dec, "mode")
     tl = num(dec, "tail"); model = num(dec, "model"); res = num(dec, "residual")
     all_fits = read_columns(joinpath(run_dir, "ringdown_fit.csv"))
-    sel = findall(i -> isapprox(parse(Float64, all_fits["J"][i]), J; atol=1e-9),
-                  eachindex(all_fits["J"]))
+    sel = findall(==(label), all_fits["observer"])
     method = all_fits["method"][sel]; isref = all_fits["reference"][sel] .== "1"
     wR = num(all_fits, "Mf_omegaR")[sel]; G = num(all_fits, "Mf_gamma")[sel]
     Tlo = num(all_fits, "Tlo")[sel]; Thi = num(all_fits, "Thi")[sel]
     kap = num(all_fits, "kappa")[sel]
     r = findfirst(i -> isref[i] && method[i] == "joint", eachindex(method))
-    r === nothing && error("No reference-window joint fit for J = $J in ringdown_fit.csv")
+    r === nothing && error("No reference-window joint fit for $label in ringdown_fit.csv")
 
     GLMakie.activate!()
     fig = Figure(size=(1500, 1060), fontsize=17)
-    Label(fig[0, 1:2], @sprintf("Ringdown + tail fit | %s | J = %g M₀ | window [%.0f, %.0f] M₀: M_f ω = %.5f − %.5f i (κ = %.3f)",
-                                basename(normpath(run_dir)), J, Tlo[r], Thi[r], wR[r], G[r], kap[r]),
+    Label(fig[-1, 1:2], @sprintf("Ringdown + tail fit | %s | %s | window [%.0f, %.0f] M₀: M_f ω = %.5f − %.5f i (κ = %.3f)",
+                                basename(normpath(run_dir)), oname, Tlo[r], Thi[r], wR[r], G[r], kap[r]),
           fontsize=21, font=:bold)
+    Label(fig[0, 1:2], run_summary(run_dir) * "  |  reference: " * ref.label, fontsize=15, color=:gray30)
     pos(x) = [abs(v) > 0 ? abs(v) : NaN for v in x]   # |x| for log axes, zeros hidden
     shade!(ax) = vspan!(ax, [Tlo[r]], [Thi[r]]; color=(:gray, 0.15))
 
@@ -78,7 +84,7 @@ function make_ringdown_plot(run_dir::AbstractString, J::Real; show_window::Bool=
 
     # Frequencies of all windows; zoomed to ±8 % of the reference, off-scale fits counted.
     ax4 = Axis(fig[2, 2], xlabel="M_f ω_R", ylabel="M_f Γ",
-               title="All windows and methods vs Schwarzschild l = 0 fundamental")
+               title="All windows and methods vs $(ref.name) l = 0 fundamental")
     style = Dict("joint" => (:red, :circle, "joint: mode + κ·tail"),
                  "subtracted" => (:dodgerblue, :rect, "tail subtracted (κ = 1)"),
                  "no_tail" => (:gray50, :utriangle, "no tail term"))
@@ -95,7 +101,7 @@ function make_ringdown_plot(run_dir::AbstractString, J::Real; show_window::Bool=
     scatter!(ax4, [wR[r]], [G[r]]; color=:transparent, strokecolor=:red, strokewidth=3,
              markersize=26, label="reference window (joint)")
     scatter!(ax4, [RD_WR], [RD_WI]; color=:black, marker=:star5, markersize=24,
-             label="Schwarzschild 0.110455 − 0.104896 i")
+             label=@sprintf("%s %.6f − %.6f i", ref.name, RD_WR, RD_WI))
     xlims!(ax4, xl...); ylims!(ax4, yl...)
     axislegend(ax4, position=:lb)
     isempty(offscale) || text!(ax4, 0.98, 0.97; space=:relative, align=(:right, :top),
@@ -107,25 +113,25 @@ function make_ringdown_plot(run_dir::AbstractString, J::Real; show_window::Bool=
           "Exploratory single-mode fits: compare windows, observers and resolutions before identifying a QNM.",
           fontsize=13, tellwidth=false, justification=:left)
 
-    path = joinpath(abspath(run_dir), @sprintf("ringdown_J%g.png", J))
+    path = joinpath(abspath(run_dir), "ringdown_$label.png")
     save(path, fig)
     println("Saved ringdown plot: ", path)
     show_window && display(fig)
     return path
 end
 
-# Plot every observer that has a ringdown_fit_J<J>.csv in run_dir.
+# Plot every observer that has a ringdown_fit_<obs>.csv in run_dir.
 function render_ringdown_main(args::Vector{String}=ARGS)
     isempty(args) && error("Usage: render_ringdown.jl <run_directory> [--show]")
     all(x -> x == "--show", args[2:end]) || error("Unknown render option")
     run_dir = args[1]
-    Js = Float64[]
+    labels = String[]
     for name in readdir(run_dir)
-        m = match(r"^ringdown_fit_J([-+.0-9eE]+)\.csv$", name)
-        m === nothing || push!(Js, parse(Float64, m.captures[1]))
+        m = match(r"^ringdown_fit_([Jr][-+.0-9eE]+)\.csv$", name)
+        m === nothing || push!(labels, m.captures[1])
     end
-    isempty(Js) && error("No ringdown_fit_J<J>.csv in $run_dir: run scripts/fit_ringdown.jl first")
-    return [make_ringdown_plot(run_dir, J; show_window=("--show" in args)) for J in sort(Js)]
+    isempty(labels) && error("No ringdown_fit_<observer>.csv in $run_dir: run scripts/fit_ringdown.jl first")
+    return [make_ringdown_plot(run_dir, l; show_window=("--show" in args)) for l in sort(labels)]
 end
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)

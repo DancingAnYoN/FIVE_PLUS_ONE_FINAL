@@ -265,9 +265,12 @@ evaluates it in closed form for any \(D\) (in \(D=4\):
 
 In \(D=4\), weak fields show \(\ell=0\) Schwarzschild scalar QNM ringing
 (\(M_f\omega=0.110455-0.104896i\)) and a fixed-radius Price tail
-\(\varphi\sim T^{-3}\). Neither reference carries over to \(D=6\): the
-\(\ell=0\) Tangherlini QNM and the late-time tail law in even \(D>4\) must
-be taken from the literature (e.g. Cardoso, Yoshida, Dias & Lemos,
-Phys. Rev. D 68, 061503 (2003) for higher-dimensional tails) and checked
-before any comparison. The QNM checker scripts therefore refuse runs with
-\(D\ne4\).
+\(\varphi\sim T^{-3}\). In \(D=6\) the \(\ell=0\) Tangherlini mode is
+\(r_h\omega=0.8894397-0.5330988i\), i.e. \(M_h\omega=0.4447199-0.2665494i\)
+with \(M_h=r_h/2\) (spectral calculation, reproduced by the 5+1 ringdown fits
+to \(10^{-4}\)); the linear \(\ell=0\) tail in even \(D>4\) is
+\(t^{-(3D-8)}=t^{-10}\) (Cardoso, Yoshida, Dias & Lemos, Phys. Rev. D 68,
+061503 (2003)). In the 5+1 reference runs the late tail is \(t^{-6}\) and
+scales as \(\varepsilon^3\): it is a nonlinear effect, not the linear tail.
+These references are tabulated in `scripts/reference_values.jl`; the QNM
+checker scripts refuse runs of other dimensions.

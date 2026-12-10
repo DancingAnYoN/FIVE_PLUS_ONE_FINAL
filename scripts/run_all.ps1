@@ -7,20 +7,22 @@
     Steps, in order (each one is a script of scripts/, see README.md):
       0. Setup        instantiate the core environment and the viz/ (GLMakie) one
       1. Simulation   scripts/run.jl                  -> results/<name>/
-      2. Tail fit     scripts/fit_tail.jl             -> tail_fit.csv, tail_fit_J<J>.csv
-      3. Ringdown     scripts/fit_ringdown.jl         -> ringdown_fit.csv, ringdown_fit_J<J>.csv
+      2. Tail fit     scripts/fit_tail.jl             -> tail_fit.csv, tail_fit_two.csv (D = 6), tail_fit_<obs>.csv
+      3. Ringdown     scripts/fit_ringdown.jl         -> ringdown_fit.csv, ringdown_fit_<obs>.csv
       4. Waveforms    scripts/analyze_waveforms.jl    (printed single-mode fits)
       5. QNM check    scripts/check_qnm_vs_theory.jl  -> qnm_comparison.csv + interpretation
       6. Plots (viz environment):
            render_tail.jl              -> tail_loglog.png
-           render_ringdown.jl          -> ringdown_J<J>.png
+           render_ringdown.jl          -> ringdown_<obs>.png
            render_constrained.jl       -> constrained_history.png, dashboard.png
                                           (+ dashboard.mp4, scalar_pulse_absorption.mp4)
-           render_observer_history.jl  -> observer_history_J....png
+           render_observer_history.jl  -> observer_history_<obs>....png
            render_qnm_visualization.jl -> qnm_overview.png, qnm_fit_J<J>.png
+    (<obs> = J30, r30, ...: observers at fixed areal radius J or grid coordinate r.)
 
-    Steps 3, 5, 6b and 6e compare with the D = 4 Schwarzschild scalar QNM and
-    are skipped for D != 4 runs (the default D = 6), whose scripts refuse them.
+    Steps 3, 5, 6b and 6e compare with the scalar l = 0 QNM of the dimension,
+    tabulated for D = 4 (Schwarzschild) and D = 6 (Tangherlini) in
+    scripts/reference_values.jl; they are skipped for other dimensions.
     Steps 0-5 stop the pipeline on failure. A failed plot (e.g. no OpenGL) is
     reported and the remaining plots still run, since the data are saved.
     Works in Windows PowerShell 5.1 and PowerShell 7 (pwsh) on any OS.
@@ -127,15 +129,15 @@ try {
     }
     $name = "$($info[-2])".Trim()
     $Dimension = [int]"$($info[-1])".Trim()
-    # The ringdown/QNM steps compare with the D = 4 Schwarzschild mode only;
+    # The ringdown/QNM steps need a reference mode (scripts/reference_values.jl):
     # fit_ringdown.jl and check_qnm_vs_theory.jl refuse other dimensions.
-    $HasQnmReference = ($Dimension -eq 4)
+    $HasQnmReference = ($Dimension -eq 4) -or ($Dimension -eq 6)
     $RunDir = Join-Path (Join-Path $Root "results") $name
     Write-Host "Parameter file: $ParamPath"
     Write-Host "Run directory:  $RunDir"
     Write-Host "Dimension:      D = $Dimension"
     if (-not $HasQnmReference) {
-        Write-Host "D != 4: skipping the ringdown fit, the QNM comparison and their plots (no D-dimensional QNM reference is implemented)." -ForegroundColor Yellow
+        Write-Host "D = $($Dimension): skipping the ringdown fit, the QNM comparison and their plots (QNM reference tabulated for D = 4 and 6 only)." -ForegroundColor Yellow
     }
 
     # ---- 1. Simulation -----------------------------------------------------

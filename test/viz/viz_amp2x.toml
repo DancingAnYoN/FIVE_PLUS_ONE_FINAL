@@ -1,0 +1,31 @@
+# Short D = 6 run for the visualization CI job (.github/workflows/viz.yml):
+# the reference initial data (pulse at r0 = 10 M0, no cutoff, observers
+# J = r = 30 M0) in Float64 on a coarser grid, to t = 400 M0 (about a minute).
+# The amplitudes 2e-3, 4e-3, 8e-3 are larger than the reference 1e-4 so that
+# the nonlinear t^-6 tail stays above Float64 round-off up to t = 400.
+[output]
+name = "viz_amp2x"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_amplitude = 8e-3
+pulse_r0 = 10.0
+cutoff = false
+
+[grid]
+dr = 0.25
+rmax = "auto"
+
+[time]
+tmax = 400.0
+snapshot_dt = 4.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float64"
+profile_stride = "auto"

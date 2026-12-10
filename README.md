@@ -82,23 +82,47 @@ alone cannot resume a run.
 
 ## 3. Fit the tail and the ringdown
 
-Fit `phi = A t^-gamma exp(B/t + C/t^2)` to the late part of a finished run
-(writes `tail_fit.csv`, `tail_fit_J<J>.csv`):
+The analysis scripts take a run directory, use coordinate time `t` and treat
+every observer of the run: fixed areal radius J (`phi_J<J>.csv`, label `J30`)
+and fixed grid coordinate r (`phi_r<r>.csv`, label `r30`). Their reference
+values and default windows depend on the dimension and live in
+`scripts/reference_values.jl`:
+
+| D | scalar l = 0 QNM, `M_h omega` | tail references | tail window | ringdown window (r = 30) |
+|---|---|---|---|---|
+| 4 | 0.110455 - 0.104896 i | t^-3 | t >= 150 | [90, 160] |
+| 6 | 0.4447199 - 0.2665494 i (`r_h omega` = 0.88944 - 0.53310 i) | t^-6 (nonlinear, ∝ ε³), t^-10 (linear, 3D - 8) | t >= 300 | [75, 125] |
+
+`M_h = J_h/2` is the horizon "mass" in units where `r_h = 2 M_h`. The D = 6
+values come from the 5+1 reference runs (pulse at r0 = 10, J = r = 30): the
+amplitude scan showed that at ε = 1e-4 the late `t^-6` tail is the part
+∝ ε³, while the part linear in ε decays as `t^-10` (Cardoso et al.,
+hep-th/0307122); the linear part dominates only before t ≈ 190.
+
+Fit the late-time tail (writes `tail_fit.csv`, `tail_fit_<obs>.csv` and, in
+D = 6, `tail_fit_two.csv`):
 
 ```powershell
-julia --project=. scripts/fit_tail.jl results/example --tmin 250
+julia --project=. scripts/fit_tail.jl results/example [--tmin 300] [--tmax 1000]
 ```
 
+It fits one effective power law `A t^-gamma exp(B/t + C/t^2)` and, when the
+dimension has two reference exponents, the two-tail model
+`W1 t^-6 exp(C1/t + C2/t^2) + W2 t^-10 exp(D1/t + D2/t^2)`
+(`MMIEF.fit_two_tails`), and prints how gamma depends on the window start.
+
 Fit the fundamental `l = 0` ringdown together with that tail (default window
-`[90, 160]` at `J = 30`, shifted to other observers by the MMIEF delay;
-writes `ringdown_fit.csv`, `ringdown_fit_J<J>.csv`, `ringdown_J<J>.png`):
+above at the first observer, shifted to the others by the MMIEF delay;
+writes `ringdown_fit.csv`, `ringdown_fit_<obs>.csv`, `ringdown_<obs>.png`):
 
 ```powershell
-julia --project=. scripts/fit_ringdown.jl results/example [--t1 90] [--t2 160] [--no-plot]
+julia --project=. scripts/fit_ringdown.jl results/example [--t1 75] [--t2 125] [--no-plot]
 ```
 
 Other analysis scripts: `analyze_waveforms.jl`, `check_qnm_vs_theory.jl`,
-`interpret_qnm_results.jl` (all take a run directory).
+`interpret_qnm_results.jl` (all take a run directory). The ringdown and QNM
+scripts need a tabulated reference, so they refuse dimensions other than 4
+and 6.
 
 ## 4. Plots (separate GLMakie environment)
 
@@ -112,7 +136,7 @@ Then, on any saved run:
 
 ```powershell
 julia --project=viz scripts/render_tail.jl results/example        # tail_loglog.png
-julia --project=viz scripts/render_ringdown.jl results/example    # ringdown_J<J>.png
+julia --project=viz scripts/render_ringdown.jl results/example    # ringdown_<obs>.png
 julia --project=viz scripts/render_dashboard.jl results/example   # dashboard.png (--movie: mp4)
 julia --project=viz scripts/render_movie.jl results/example       # scalar_pulse_absorption.mp4
 julia --project=viz scripts/render_constrained.jl results/example # constrained_history.png
@@ -120,15 +144,37 @@ julia --project=viz scripts/render_observer_history.jl results/example
 julia --project=viz scripts/render_qnm_visualization.jl results/example
 ```
 
-These read the saved files; they never rerun the simulation.
+These read the saved files; they never rerun the simulation. All of them plot
+against coordinate time `t` and show both J and r observers. The tail plots
+draw the reference slopes of the dimension (D = 6: `t^-10` anchored at
+t = 150, `t^-6` at the end of the run; change them with
+`render_tail.jl --slopes 10@150,6@end`, plot against observer time with
+`--time T`), the single fit and the two-tail fit, and the local power index.
+The pulse movie and the dashboard size the radial window to the pulse
+(`max(50, 3.75 r0)`).
+
+Runs that differ only in the pulse amplitude are compared with
+
+```powershell
+julia --project=viz scripts/render_amplitude_scan.jl results/amp0.5x results/example results/amp2x [--observer r30] [--eps 1e-4] [--out results/amplitude_scan]
+```
+
+which fits `phi/ε = a1 + a3 ε² [+ a5 ε⁴]` at every time (a5 with four or more
+runs) and writes `amplitude_scan_<obs>.csv` and three figures: `|phi|/ε` of
+every run, the split into the linear part `a1 ε` and the cubic part `a3 ε³`
+with the reference tails, and the local slopes of both parts.
+
+The GitHub workflow `.github/workflows/viz.yml` runs every analysis and plot
+script on three short D = 6 runs (`test/viz/viz_amp*.toml`, Float64, t = 400)
+and uploads the outputs as an artifact.
 
 ### Everything in one go (PowerShell)
 
 `scripts/run_all.ps1` runs the whole pipeline for one parameter file:
 environment setup, the simulation, the tail and ringdown fits, the QNM
-comparison and every plot and movie above. The ringdown/QNM steps are D = 4
-only and are skipped for other dimensions; a failed plot does not stop the
-remaining ones.
+comparison and every plot and movie above. The ringdown/QNM steps need a
+tabulated reference (D = 4 or 6) and are skipped for other dimensions; a
+failed plot does not stop the remaining ones.
 
 ```powershell
 .\scripts\run_all.ps1                                          # params/example.toml

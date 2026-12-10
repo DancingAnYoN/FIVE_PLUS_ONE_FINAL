@@ -12,10 +12,12 @@ using TOML
 
 export interpret_qnm
 
-# Fundamental scalar, spherical (l=0), Schwarzschild QNM for exp(-i*omega*t).
-# Gamma > 0 is defined by omega = omega_R - i*Gamma.
-const THEORY_OMEGA_R_M = 0.110455
-const THEORY_GAMMA_M   = 0.104896
+# Fundamental scalar, spherical (l=0) QNM of the run's dimension for
+# exp(-i*omega*t), Gamma > 0 defined by omega = omega_R - i*Gamma
+# (scripts/reference_values.jl: D = 4 Schwarzschild 0.110455 - 0.104896 i,
+# D = 6 Tangherlini 0.4447199 - 0.2665494 i, in units of M_f).
+include(joinpath(@__DIR__, "reference_values.jl"))
+using .ReferenceValues: qnm_reference
 
 # Read a header + numeric-rows CSV into one Dict(column => value) per row.
 # Fails if any `required` column is missing or a cell is not a number.
@@ -115,6 +117,11 @@ function interpret_qnm(run_directory::AbstractString="results/example";
              row["relative_fit_residual"]>=0 &&
              row["Thi_over_M0"]>row["Tlo_over_M0"]]
     history = _mass_history(run_dir)
+    config_path = joinpath(run_dir, "config.toml")
+    D = isfile(config_path) ? Int(get(TOML.parsefile(config_path), "dimension", 4)) : 4
+    ref = qnm_reference(D)
+    ref === nothing && error("No reference scalar l = 0 QNM for D = $D; see scripts/reference_values.jl.")
+    THEORY_OMEGA_R_M, THEORY_GAMMA_M = ref.omegaM, ref.gammaM
 
     locations = sort(unique(row["J_over_M0"] for row in rows))
     report_path = joinpath(run_dir, "qnm_interpretation.md")
@@ -147,7 +154,7 @@ function interpret_qnm(run_directory::AbstractString="results/example";
             end
         end
         mass_drift = length(drifts) == length(selected) ? maximum(drifts) : NaN
-        # Number of predicted oscillations in a typical window (period ≈ 56.9 M_f).
+        # Number of predicted oscillations in a typical window (period 2π/ω_R: 56.9 M_f in D = 4, 14.1 M_f in D = 6).
         period = 2pi * (history===nothing ? 1.0 : history.Mf) / THEORY_OMEGA_R_M
         M0 = history===nothing ? 1.0 : history.M0
         cycles = _median([M0*(r["Thi_over_M0"]-r["Tlo_over_M0"])/period for r in selected])
@@ -190,7 +197,7 @@ function interpret_qnm(run_directory::AbstractString="results/example";
         println(io)
         println(io,"Run: `$(run_dir)`")
         println(io)
-        println(io,"## Theoretical Schwarzschild benchmark")
+        println(io,"## Theoretical benchmark: $(ref.name)")
         println(io)
         println(io,"For the fundamental massless scalar mode (l=0) with time dependence exp(-i omega T):")
         println(io)
@@ -240,12 +247,12 @@ function interpret_qnm(run_directory::AbstractString="results/example";
         println(io,"- Maximum horizon-mass drift <= $(_fmt(max_horizon_mass_drift_pct;digits=2))% of M_f over the fit windows")
         println(io,"- At least $min_windows windows and preferably more than one expected oscillation per window")
         println(io)
-        println(io,"**Caution:** The scalar l=0 QNM damps rapidly (~9.53 M_f), so single-mode fits over short and overlapping windows can be degenerate. Even a close match does not demonstrate a genuine QNM without grid refinement, boundary independence, fit-window stability, and consistent results at multiple observer radii. Different observer distances introduce travel-time shifts; the checker shifts windows by the stationary MMIEF outgoing delay ΔT = ΔJ + 4M_f ln[(J-2M_f)/(J_ref-2M_f)] from J_ref = 30 M0.")
+        println(io,"**Caution:** The scalar l=0 QNM damps rapidly (e-folding time $(_fmt(1/THEORY_GAMMA_M;digits=2)) M_f), so single-mode fits over short and overlapping windows can be degenerate. These fits have no tail term; scripts/fit_ringdown.jl fits the mode together with the extrapolated tail. Even a close match does not demonstrate a genuine QNM without grid refinement, boundary independence, fit-window stability, and consistent results at multiple observer radii. Different observer distances introduce travel-time shifts; the checker shifts windows by the stationary MMIEF outgoing delay in D = $D (in D = 4: ΔT = ΔJ + 4M_f ln[(J-2M_f)/(J_ref-2M_f)]) from J_ref = 30 M0.")
     end
 
     # Console summary.
-    @printf("\nScalar l=0 Schwarzschild prediction: Mf*omegaR=%.6f, Mf*Gamma=%.6f\n",
-            THEORY_OMEGA_R_M,THEORY_GAMMA_M)
+    @printf("\nScalar l=0 %s prediction: Mf*omegaR=%.6f, Mf*Gamma=%.6f\n",
+            ref.name,THEORY_OMEGA_R_M,THEORY_GAMMA_M)
     if isempty(reasons_by_observer)
         println("No valid fitted frequencies were found; inspect qnm_comparison.csv.")
     else

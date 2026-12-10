@@ -68,23 +68,33 @@ julia --project=viz scripts/render_qnm_visualization.jl results/example
 julia --project=viz scripts/render_tail.jl results/example
 ```
 
+Reference values and default windows per dimension (D = 4, 6) are in
+`scripts/reference_values.jl`; every analysis script and viz module uses them,
+plots against coordinate time t and treats both J and r observers.
+
 `render_tail.jl` (also run by `scripts/run.jl --plot`) writes
-`tail_loglog.png`: log–log |φ| vs T = t − f with a T⁻³ guide, and p(T) from
+`tail_loglog.png`: log–log |φ| vs t with the reference slopes of the dimension
+(D = 6: t⁻¹⁰ linear, t⁻⁶ nonlinear ∝ ε³; D = 4: t⁻³), and p(t) from
 `local_loglog_slope` (direct local fit, only where φ keeps one sign). Do not
 use the peak-envelope `local_power_index` for monotone tails without
 correcting its ≈ T/(T−h) upward bias.
 
-`scripts/fit_tail.jl <run> [--tmin 150]` fits `A t^-γ exp(b1/t + b2/t²)`
+`scripts/fit_tail.jl <run> [--tmin 300]` fits `A t^-γ exp(b1/t + b2/t²)`
 (`MMIEF.fit_tail_model`, linear least squares in ln|φ|) on
-`[tmin, min(t_end, rmax − J)]`, with lower-order models and a window-start
-scan; quote γ with its window spread, and check resolution separately.
+`[tmin, min(t_end, rmax − J)]` (default tmin 300 in D = 6, 150 otherwise),
+with lower-order models and a window-start scan, and in D = 6 also
+`W1 t⁻⁶ e^(C1/t+C2/t²) + W2 t⁻¹⁰ e^(D1/t+D2/t²)` (`MMIEF.fit_two_tails`);
+quote γ with its window spread, and check resolution separately.
 
-`scripts/fit_ringdown.jl <run> [--t1 90] [--t2 160]` fits one damped sinusoid
+`scripts/fit_ringdown.jl <run> [--t1 75] [--t2 125]` (D = 4 default: 90, 160) fits one damped sinusoid
 plus κ × (that tail fit extrapolated back) by variable projection
 (`MMIEF.fit_qnm_tail`) over a 3 × 3 window scan, also with the tail subtracted
-and with no tail term; `render_ringdown.jl` draws `ringdown_J<J>.png`. Without
-a tail term the J = 30 fundamental is off by 30–120 %; with it, within ≈ 3 %.
-Window shifts between observers use `MMIEF.mmief_outgoing_delay` (4M).
+and with no tail term; `render_ringdown.jl` draws `ringdown_<obs>.png`. In D = 4
+without a tail term the J = 30 fundamental is off by 30–120 %; with it, within ≈ 3 %.
+Window shifts between observers use `MMIEF.mmief_outgoing_delay` (4M in D = 4).
+
+`render_amplitude_scan.jl <run> <run> ...` splits runs that differ only in ε
+into φ/ε = a1 + a3 ε² [+ a5 ε⁴] per time (linear and cubic parts).
 
 `results/example/` must exist **before** analysis/visualization;
 GitHub source archives omit generated simulation data.

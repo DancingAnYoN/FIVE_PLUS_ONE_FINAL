@@ -4,6 +4,8 @@
 module MMIEFVisualization
 using MMIEF
 using GLMakie
+# D-dependent reference QNM and tail exponents, shared with scripts/.
+include(joinpath(@__DIR__, "..", "scripts", "reference_values.jl"))
 include("Dashboard.jl")
 include("PulseMovie.jl")
 using .Dashboard: make_dashboard

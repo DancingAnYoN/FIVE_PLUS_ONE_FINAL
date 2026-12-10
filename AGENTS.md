@@ -53,6 +53,8 @@ use the two more general skills for reusable derivations or algorithms.
 - Observer history: `julia --project=viz scripts/render_observer_history.jl results/example`.
 - QNM comparison: `julia --project=. scripts/check_qnm_vs_theory.jl results/example`.
 - QNM plots: `julia --project=viz scripts/render_qnm_visualization.jl results/example`.
+- Amplitude scan: `julia --project=viz scripts/render_amplitude_scan.jl results/a results/b results/c`.
+- `.github/workflows/viz.yml` runs every analysis/plot script on short D = 6 runs (xvfb).
 - A new clone does not contain run data; generate it first. Generated outputs live
   under `results/` and should not be committed by default.
 
@@ -79,19 +81,27 @@ use the two more general skills for reusable derivations or algorithms.
 
 ## QNM/tail discipline
 
-The references below are for D = 4. For D = 6 no QNM or tail reference is
-implemented; `check_qnm_vs_theory.jl` and `fit_ringdown.jl` refuse D ≠ 4 runs.
+Reference values and default windows per dimension are in
+`scripts/reference_values.jl` (used by every analysis script and viz module);
+the ringdown/QNM scripts refuse dimensions without a tabulated mode.
 
-- The scalar spherical fundamental Schwarzschild reference is
-  `M_f omega = 0.110455 - 0.104896 i` using `exp(-i omega T)`.
-  This is **not** the gravitational `l=2` reference.
+- Scalar spherical (l = 0) fundamental QNM, `exp(-i omega t)`, in units of the
+  horizon "mass" `M_h = J_h/2`: D = 4 (Schwarzschild) `M omega = 0.110455 - 0.104896 i`;
+  D = 6 (Tangherlini) `M omega = 0.4447199 - 0.2665494 i`
+  (`r_h omega = 0.8894397 - 0.5330988 i`, own spectral calculation, confirmed
+  by the 5+1 fits to 1e-4). These are **not** gravitational `l=2` references.
 - Check final-mass normalization, time coordinate, ringdown interval, fit
   residual, parameter-window sensitivity, multiple observers and grid resolutions.
 - The MMIEF stationary outgoing null travel time is
-  `Delta T = Delta r + 4M ln[(r2-2M)/(r1-2M)]`; do not silently substitute
-  the Schwarzschild tortoise delay with coefficient `2M`.
-- Generic massless scalar `l=0` fixed-radius Price tail: `varphi ~ T^(-3)`;
-  inspect finite-radius/finite-domain reflections and local power index drift.
+  `Delta T = Delta r + 4M ln[(r2-2M)/(r1-2M)]` in D = 4; do not silently substitute
+  the Schwarzschild tortoise delay with coefficient `2M`. Other D: `MMIEF.mmief_outgoing_delay(..., D)`.
+- Fixed-radius l = 0 tails: D = 4 `varphi ~ t^(-3)`; even D > 4, linear theory
+  `t^(-(3D-8))` (D = 6: `t^-10`, Cardoso et al. hep-th/0307122). In the D = 6
+  reference runs the late tail is `t^-6` and is **nonlinear** (∝ ε³, shown by
+  the amplitude scan, `scripts/render_amplitude_scan.jl`); the linear `t^-10`
+  part dominates only before t ≈ 190 at ε = 1e-4. Do not present the `t^-6`
+  tail as the linear Price tail. Inspect finite-radius/finite-domain
+  reflections and local power index drift.
 - See `.agents/skills/black-hole-perturbations/references/`.
 
 ## Output/communication requirements

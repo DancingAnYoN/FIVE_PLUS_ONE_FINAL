@@ -1,5 +1,7 @@
 # Static four-panel summary for constraint-solved runs: observer waveforms
-# (linear and log10), horizon and outer masses, and constraint residuals.
+# (linear, over the ringdown, and log–log over the whole run), horizon-mass
+# growth and constraint residuals. All observers are shown: fixed areal radii J
+# and fixed grid coordinates r, against coordinate time t.
 module ConstrainedHistory
 using MMIEF: RunData
 using GLMakie
@@ -11,28 +13,29 @@ function plot_constraint_solved_history(data::RunData;
         outdir::AbstractString="results",show_window::Bool=false)
     GLMakie.activate!()
     mkpath(outdir)
-    M=data.settings.M0
-    # Waveforms are plotted against observer time T = t - f; masses and
-    # constraints against coordinate time t.
-    T=(data.times .- data.shifts) ./ M
+    p=data.settings
+    M=p.M0
     t=data.times ./ M
     fig=Figure(size=(1500,1040),fontsize=17)
-    Label(fig[0,1:2],"Constraint-solved Einstein–Klein–Gordon | MMIEF",
-          fontsize=24,font=:bold)
-    ax1=Axis(fig[1,1],xlabel="T / M₀",ylabel="φ",title="Full observer history")
-    ax2=Axis(fig[1,2],xlabel="T / M₀",ylabel="log₁₀|φ|",title="Logarithmic amplitude")
-    ax3=Axis(fig[2,1],xlabel="t / M₀",ylabel="Mass / M₀",title="Horizon and outer mass")
+    Label(fig[0,1:2],@sprintf("Constraint-solved Einstein–Klein–Gordon, D = %d | MMIEF | %s | ε = %g, r₀ = %g M₀, dr = %g, rmax = %g M₀",
+                              p.dimension,p.precision,p.pulse_amplitude,p.pulse_r0/M,p.dr/M,p.rmax/M),
+          fontsize=21,font=:bold)
+    ax1=Axis(fig[1,1],xlabel="t / M₀",ylabel="φ",title="Observer waveforms (t ≤ 200 M₀)")
+    ax2=Axis(fig[1,2],xscale=log10,yscale=log10,xlabel="t / M₀",ylabel="|φ|",
+             title="Log–log amplitude, whole run")
+    ax3=Axis(fig[2,1],xlabel="t / M₀",ylabel="(Mₕ − Mₕ(0)) / M₀",title="Horizon mass growth, Mₕ = Jₕ/2")
     ax4=Axis(fig[2,2],xlabel="t / M₀",ylabel="log₁₀|constraint|",title="Constraint diagnostics")
     palette=[:dodgerblue,:darkorange,:seagreen,:purple,:firebrick]
-    for i in eachindex(data.settings.observers)
-        J=data.settings.observers[i]
-        y=data.signals[i]
+    series=[[(@sprintf("J = %g M₀",J/M),data.signals[i]) for (i,J) in enumerate(p.observers)];
+            [(@sprintf("r = %g M₀",r/M),data.signals_r[i]) for (i,r) in enumerate(p.observers_r)]]
+    early=findall(<=(200.0),t)
+    for (i,(name,y)) in enumerate(series)
         color=palette[mod1(i,length(palette))]
-        name=@sprintf("J = %.0f M₀",J/M)
-        lines!(ax1,T,y;color=color,linewidth=2,label=name)
-        lines!(ax2,T,log10.(abs.(y).+1e-300);color=color,linewidth=2,label=name)
+        lines!(ax1,t[early],y[early];color=color,linewidth=2,label=name)
+        keep=findall(k->t[k]>0 && y[k]!=0,eachindex(t))
+        lines!(ax2,t[keep],abs.(y[keep]);color=color,linewidth=2,label=name)
     end
-    lines!(ax3,t,data.masses_h ./ M;label="Horizon",linewidth=2.4,color=:firebrick)
+    lines!(ax3,t,(data.masses_h .- data.masses_h[1]) ./ M;label="Horizon",linewidth=2.4,color=:firebrick)
     # "L₂" labels are RMS values from Diagnostics; 1e-25 avoids log10(0).
     lines!(ax4,t,log10.(abs.(data.ham_l2).+1e-25);
            label="Hamiltonian L₂",linewidth=2.0,color=:dodgerblue)
@@ -41,7 +44,7 @@ function plot_constraint_solved_history(data::RunData;
     lines!(ax4,t,log10.(abs.(data.horizon_error).+1e-25);
            label="Horizon residual",linewidth=2.0,color=:firebrick)
     axislegend(ax1,position=:rt)
-    axislegend(ax2,position=:rt)
+    axislegend(ax2,position=:lb)
     axislegend(ax3,position=:rb)
     axislegend(ax4,position=:rt)
     Label(fig[3,1:2],"Constraint enforcement is not a proof of convergence; test multiple grids, boundary radii, and fit windows.",

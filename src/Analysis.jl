@@ -2,7 +2,8 @@
 # index of late-time tails. Results depend on fit windows and must be checked
 # across windows, observers and resolutions before physical interpretation.
 module Analysis
-export fit_qnm, local_power_index, local_loglog_slope, fit_tail_model, fit_qnm_tail
+export fit_qnm, local_power_index, local_loglog_slope, fit_tail_model, fit_qnm_tail,
+       fit_two_tails
 """Exploratory damped-sinusoid fit by a (gamma,omega) grid search.
 Not a robust multi-overtone or Prony/QNM estimator: inspect window dependence.
 
@@ -11,27 +12,31 @@ Model on the window [tlo, thi], with τ = t - tlo and no constant offset:
     y ≈ e^{-γτ}(C cos ωτ + S sin ωτ).
 
 For each (γM, ωM) on a grid the amplitudes C, S are solved exactly by linear
-least squares; the pair with the smallest residual wins. A 30×30 coarse grid is
-followed by a 23×23 refinement around the best point. Pass `t` as the observer
-time T = t - f and `mass` as the final mass, so γM and ωM are dimensionless.
+least squares; the pair with the smallest residual wins. A 30×30 coarse grid
+over `box` = (γM_min, γM_max, ωM_min, ωM_max) is followed by a 23×23
+refinement around the best point. The default box surrounds the D = 4
+Schwarzschild scalar l = 0 mode; scripts/reference_values.jl gives the box for
+other dimensions (`qnm_coarse_box`). Pass `t` as the observer time T = t - f
+and `mass` as the final mass, so γM and ωM are dimensionless.
 """
 function fit_qnm(t::Vector{Float64}, y::Vector{Float64};
                  tlo::Float64=45.0, thi::Float64=100.0,
-                 mass::Float64=1.0)
+                 mass::Float64=1.0,
+                 box::NTuple{4,Float64}=(0.045,0.16,0.055,0.18))
     inds=findall(i -> tlo<=t[i]<=thi, eachindex(t))
     length(inds)>=25 || return nothing
     tt=[t[i]-tlo for i in inds]
     yy=y[inds]
     best=(Inf, 0.0,0.0,0.0,0.0)
-    # Dimensionless search in M omega; similar scalar l=0 Schwarzschild domain.
-    for (gmin,gmax,wmin,wmax,nsteps) in ((0.045,0.16,0.055,0.18,30),
+    # Dimensionless search in M omega around the expected mode.
+    for (gmin,gmax,wmin,wmax,nsteps) in ((box...,30),
                                           (NaN,NaN,NaN,NaN,23))
         if isnan(gmin)
             _,g0,w0,_,_=best
-            dg=0.115/(30-1)*2
-            dw=0.125/(30-1)*2
-            gmin=max(0.02,g0-2dg); gmax=g0+2dg
-            wmin=max(0.02,w0-2dw); wmax=w0+2dw
+            dg=(box[2]-box[1])/(30-1)*2
+            dw=(box[4]-box[3])/(30-1)*2
+            gmin=max(0.44*box[1],g0-2dg); gmax=g0+2dg
+            wmin=max(0.36*box[3],w0-2dw); wmax=w0+2dw
         end
         for gammaM in range(gmin,gmax,length=nsteps), omegaM in range(wmin,wmax,length=nsteps)
             gamma=gammaM/mass; omega=omegaM/mass
@@ -236,6 +241,97 @@ function fit_tail_model(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
 end
 
 """
+    fit_two_tails(t, y; tmin, tmax=Inf, p1, p2, maxiter=300) -> NamedTuple
+
+Fit the sum of two late-time tails with fixed exponents p1 and p2,
+
+    y(t) = W1 t^-p1 exp(C1/t + C2/t²) + W2 t^-p2 exp(D1/t + D2/t²),
+
+to the samples with tmin <= t <= tmax, by minimising the relative residual
+Σ((model - y)/y)². In D = 6 the 5+1 tail is the sum of a nonlinear part
+∝ ε³ with p1 = 6 and the linear part with p2 = 10. W1 and W2 enter linearly
+and are solved for every (C1, C2, D1, D2) (variable projection); those four
+are found by Levenberg–Marquardt from zero, in the scaled variables C1/tmin,
+C2/tmin², D1/tmin, D2/tmin², with central-difference derivatives. y must keep
+one sign on the window.
+
+Returns (W1, C1, C2, W2, D1, D2, p1, p2, rms, maxabs, n, tmin, tmax,
+iterations); rms and maxabs are relative residuals of y. When one term is
+negligible on the window, its correction coefficients are poorly determined:
+compare windows before reading them.
+"""
+function fit_two_tails(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
+                       tmin::Real, tmax::Real=Inf, p1::Real, p2::Real, maxiter::Int=300)
+    length(t)==length(y) || throw(DimensionMismatch("t and y must have equal length"))
+    p1 != p2 || throw(ArgumentError("The two exponents must differ"))
+    idx = findall(i -> tmin <= t[i] <= tmax, eachindex(t))
+    length(idx) >= 10 || error("Too few samples in the fit window")
+    tw = Float64.(t[idx]); yw = Float64.(y[idx])
+    tw[1] > 0 || error("The fit window must have t > 0")
+    s = sign(yw[1])
+    (s != 0 && all(v -> sign(v) == s, yw)) ||
+        error("y changes sign or vanishes in the fit window; start the window later")
+    ts = tw[1]
+    u = ts ./ tw                  # in (0, 1]
+    lt = log.(tw ./ ts)
+    winv = 1 ./ yw                # relative residual: model/y - 1
+    n = length(tw)
+    # Residual vector and amplitudes for the scaled corrections x. The basis
+    # functions are (ts/t)^p exp(x1 u + x2 u²), so the amplitudes are W ts^-p.
+    function project(x)
+        X = hcat(exp.(-p1 .* lt .+ x[1] .* u .+ x[2] .* u.^2) .* winv,
+                 exp.(-p2 .* lt .+ x[3] .* u .+ x[4] .* u.^2) .* winv)
+        c = lstsq_small(X, ones(n))
+        r = c[1] .* view(X,:,1) .+ c[2] .* view(X,:,2) .- 1
+        return r, c
+    end
+    x = zeros(4)
+    r, c = project(x)
+    cost = sum(abs2, r)
+    lambda = 1e-3
+    iterations = 0
+    for it in 1:maxiter
+        iterations = it
+        Jm = zeros(n, 4)
+        for j in 1:4
+            h = 1e-6*max(1.0, abs(x[j]))
+            xp = copy(x); xp[j] += h
+            xm = copy(x); xm[j] -= h
+            Jm[:, j] .= (project(xp)[1] .- project(xm)[1]) ./ (2h)
+        end
+        colnorm = [max(sqrt(sum(abs2, view(Jm,:,j))), 1e-300) for j in 1:4]
+        accepted = false
+        while lambda < 1e14
+            # Levenberg–Marquardt step as a least-squares problem:
+            # min ‖Jm δ + r‖² + λ ‖diag(colnorm) δ‖².
+            Dm = zeros(4, 4)
+            for j in 1:4
+                Dm[j, j] = sqrt(lambda)*colnorm[j]
+            end
+            delta = lstsq_small(vcat(Jm, Dm), vcat(-r, zeros(4)))
+            xn = x .+ delta
+            rn, cn = project(xn)
+            costn = sum(abs2, rn)
+            if isfinite(costn) && costn < cost
+                small = cost - costn <= 1e-12*cost || maximum(abs, delta) <= 1e-12
+                x, r, c, cost = xn, rn, cn, costn
+                lambda = max(lambda/3, 1e-12)
+                accepted = true
+                small && (lambda = Inf)       # converged: leave both loops
+                break
+            end
+            lambda *= 4
+        end
+        (accepted && isfinite(lambda)) || break
+    end
+    return (W1 = c[1]*ts^p1, C1 = x[1]*ts, C2 = x[2]*ts^2,
+            W2 = c[2]*ts^p2, D1 = x[3]*ts, D2 = x[4]*ts^2,
+            p1 = Float64(p1), p2 = Float64(p2),
+            rms = sqrt(cost/n), maxabs = maximum(abs, r), n = n,
+            tmin = tw[1], tmax = tw[end], iterations = iterations)
+end
+
+"""
     fit_qnm_tail(t, y; tlo, thi, tail=nothing, mass=1.0) -> NamedTuple or nothing
 
 Single damped sinusoid plus an optional tail template on [tlo, thi]:
@@ -244,11 +340,13 @@ Single damped sinusoid plus an optional tail template on [tlo, thi]:
 
 where `tail` is a vector of template values at the samples `t` (or `nothing`
 for no tail term). For each (Γ, ω) the amplitudes (a, b, κ) follow from linear
-least squares (variable projection), and (MΓ, Mω) is found on a grid over
-[0.03, 0.25]² (89 × 89), refined twice (41 × 41 over ±2 steps; final step
+least squares (variable projection), and (MΓ, Mω) is found on an 89 × 89 grid
+over `grange` × `wrange` (default [0.03, 0.25]², around the D = 4 mode), refined
+`refinements` times (41 × 41 over ±2 steps; with the defaults the final step is
 ≈ 2.5e-5). Pass `t` as observer time T and `mass` as the final mass, so that
 `omegaM` = M ω and `gammaM` = M Γ; to compare with M_f ω = 0.110455 - 0.104896 i
-(scalar l = 0, exp(-iωT)).
+(D = 4 scalar l = 0, exp(-iωT)) or the D = 6 mode 0.4447199 - 0.2665494 i
+(scripts/reference_values.jl, which also gives the ranges, `qnm_search_box`).
 
 Returns (omegaM, gammaM, a, b, kappa, rel_rms, tlo, thi, n, mass), with
 kappa = NaN without a tail and rel_rms = ‖residual‖/‖y‖ on the window, or
@@ -256,7 +354,9 @@ kappa = NaN without a tail and rel_rms = ‖residual‖/‖y‖ on the window, o
 and resolutions before identifying a QNM.
 """
 function fit_qnm_tail(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
-                      tlo::Real, thi::Real, tail=nothing, mass::Real=1.0)
+                      tlo::Real, thi::Real, tail=nothing, mass::Real=1.0,
+                      grange::Tuple{Real,Real}=(0.03, 0.25),
+                      wrange::Tuple{Real,Real}=(0.03, 0.25), refinements::Int=2)
     length(t)==length(y) || throw(DimensionMismatch("t and y must have equal length"))
     tail === nothing || length(tail)==length(t) ||
         throw(DimensionMismatch("tail template must have one value per sample"))
@@ -276,14 +376,14 @@ function fit_qnm_tail(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
         return sum(abs2, r), c
     end
     best = (Inf, 0.0, 0.0)
-    Gs = range(0.03/mass, 0.25/mass, length=89)
-    ws = range(0.03/mass, 0.25/mass, length=89)
-    for pass in 1:3
+    Gs = range(grange[1]/mass, grange[2]/mass, length=89)
+    ws = range(wrange[1]/mass, wrange[2]/mass, length=89)
+    for pass in 1:refinements+1
         for G in Gs, w in ws
             r, _ = residual(G, w)
             r < best[1] && (best = (r, G, w))
         end
-        pass == 3 && break
+        pass == refinements+1 && break
         dG, dw = step(Gs), step(ws)
         Gs = range(max(best[2] - 2dG, 1e-6), best[2] + 2dG, length=41)
         ws = range(max(best[3] - 2dw, 1e-6), best[3] + 2dw, length=41)

@@ -1,0 +1,95 @@
+name: Analysis and visualization scripts
+
+# Runs every analysis and plotting script on three short D = 6 runs
+# (test/viz/viz_amp*.toml: the reference initial data in Float64 to t = 400 M0,
+# amplitudes 2e-3, 4e-3, 8e-3). GLMakie renders through xvfb. The results
+# folder, with all PNG/CSV/MP4 outputs, is uploaded as an artifact; each PNG is
+# also printed base64-encoded in the last step, so the plots can be checked
+# from the job log alone.
+on:
+  push:
+    paths:
+      - 'scripts/**'
+      - 'viz/**'
+      - 'src/**'
+      - 'test/viz/**'
+      - '.github/workflows/viz.yml'
+  workflow_dispatch:
+
+jobs:
+  viz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: System packages for GLMakie under xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xorg-dev mesa-utils libgl1 libglu1-mesa freeglut3-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+      - name: Instantiate the core and viz environments
+        shell: bash
+        run: |
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --project=viz -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate(); Pkg.precompile()'
+      - name: Three short D = 6 runs (amplitudes 2e-3, 4e-3, 8e-3)
+        shell: bash
+        run: |
+          for a in 0.5x 1x 2x; do
+            julia --project=. scripts/run.jl test/viz/viz_amp$a.toml
+          done
+      - name: Fits (tail, ringdown, QNM)
+        shell: bash
+        run: |
+          R=results/viz_amp1x
+          julia --project=. scripts/fit_tail.jl $R
+          julia --project=. scripts/fit_ringdown.jl $R --no-plot
+          julia --project=. scripts/analyze_waveforms.jl $R
+          julia --project=. scripts/check_qnm_vs_theory.jl $R
+          julia --project=. scripts/interpret_qnm_results.jl $R
+      - name: Plots
+        shell: bash
+        run: |
+          R=results/viz_amp1x
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash -euo pipefail -c "
+            julia --project=viz scripts/render_tail.jl $R
+            julia --project=viz scripts/render_ringdown.jl $R
+            julia --project=viz scripts/render_observer_history.jl $R
+            julia --project=viz scripts/render_qnm_visualization.jl $R
+            julia --project=viz scripts/render_constrained.jl $R --movie
+            julia --project=viz scripts/render_amplitude_scan.jl results/viz_amp0.5x $R results/viz_amp2x --out results/amplitude_scan
+          "
+          ls -la $R results/amplitude_scan
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viz-results
+          path: results/
+          retention-days: 14
+      - name: Print the fit tables
+        if: always()
+        shell: bash
+        run: |
+          for f in results/viz_amp1x/tail_fit.csv results/viz_amp1x/tail_fit_two.csv \
+                   results/viz_amp1x/ringdown_fit.csv results/viz_amp1x/qnm_comparison.csv; do
+            [ -f "$f" ] && { echo "== $f"; cat "$f"; }
+          done
+      - name: Print the plots (base64)
+        if: always()
+        shell: bash
+        run: |
+          if command -v ffmpeg >/dev/null; then
+            for m in results/viz_amp1x/*.mp4; do
+              [ -f "$m" ] && ffmpeg -loglevel error -y -sseof -1 -i "$m" -frames:v 1 "${m%.mp4}_last_frame.png" || true
+            done
+          fi
+          for f in results/viz_amp1x/*.png results/amplitude_scan/*.png; do
+            [ -f "$f" ] || continue
+            echo "=====BEGIN $f"
+            base64 -w 120 "$f"
+            echo "=====END $f"
+          done

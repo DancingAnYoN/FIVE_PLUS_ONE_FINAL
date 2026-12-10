@@ -1,0 +1,233 @@
+# Compare runs that differ only in the pulse amplitude ε, and split the signal
+# at one observer into the part linear in ε and the nonlinear parts,
+#     φ(t; ε)/ε = a1(t) + a3(t) ε² [+ a5(t) ε⁴],
+# fitted by least squares at every time over the runs (a5 with four or more
+# runs). This is how the 5+1 analysis showed that the t⁻⁶ tail at ε = 1e-4 is
+# the nonlinear part ∝ ε³ while the linear part decays as t⁻¹⁰.
+#   julia --project=viz scripts/render_amplitude_scan.jl results/amp0.5x results/example results/amp2x \
+#         [--observer r30] [--eps 1e-4] [--out results/amplitude_scan]
+# --observer: observer label (default: the first r observer, else the first J
+# observer); --eps: amplitude at which the split is shown (default: the middle
+# run); --out: output folder (default results/amplitude_scan_<observer>).
+# Runs with different sample times are interpolated (4-point Lagrange) onto the
+# times of the smallest-amplitude run. Writes into the output folder:
+#   amplitude_scan_<obs>.csv                    t, φ/ε for every run, a1, a3 [, a5, a1_two_term, a3_two_term]
+#   amplitude_scan_fig1_signal_over_eps.png     |φ|/ε of every run (log–log)
+#   amplitude_scan_fig2_linear_cubic_split.png  full signal, linear part a1 ε and cubic part a3 ε³ at --eps,
+#                                               with the reference tails of the dimension
+#   amplitude_scan_fig3_local_slopes.png        local slopes of a1 and a3 (100 M0 sliding windows)
+using MMIEF
+using GLMakie
+using Printf
+isdefined(@__MODULE__, :ReferenceValues) || include(joinpath(@__DIR__, "reference_values.jl"))
+using .ReferenceValues
+
+const SLOPE_HALFWIDTH = 50.0      # half-width of the local-slope windows, in M0
+const TXT2 = RGBf(0.4, 0.4, 0.4)
+
+# 4-point Lagrange interpolation of ys(ts) at x (exact at the nodes).
+function interp4(ts::Vector{Float64}, ys::Vector{Float64}, x::Float64)
+    n = length(ts)
+    i = clamp(searchsortedlast(ts, x), 2, n - 2)
+    idx = i-1:i+2
+    s = 0.0
+    for j in idx
+        w = 1.0
+        for k in idx
+            k == j && continue
+            w *= (x - ts[k])/(ts[j] - ts[k])
+        end
+        s += w*ys[j]
+    end
+    return s
+end
+
+# Least-squares slope of ln|y| against ln t on [c - h, c + h]; NaN if y changes sign.
+function window_slope(t, y, c, h)
+    idx = findall(i -> c - h <= t[i] <= c + h, eachindex(t))
+    length(idx) >= 5 || return NaN
+    s = sign(y[idx[1]])
+    (s != 0 && all(i -> sign(y[i]) == s, idx)) || return NaN
+    x = log.(t[idx]); z = log.(abs.(y[idx]))
+    xb = sum(x)/length(x); zb = sum(z)/length(z)
+    return sum((x .- xb) .* (z .- zb)) / sum((x .- xb).^2)
+end
+
+# Per time: least-squares coefficients of φ/ε in powers 0, 2, (4) of ε.
+function split_amplitudes(eps::Vector{Float64}, Y::Matrix{Float64}, nterms::Int)
+    emax = maximum(eps)
+    X = hcat([(eps ./ emax).^(2k) for k in 0:nterms-1]...)
+    C = zeros(size(Y, 1), nterms)
+    for i in axes(Y, 1)
+        c = MMIEF.Analysis.lstsq_small(X, Y[i, :])
+        C[i, :] .= c ./ [emax^(2k) for k in 0:nterms-1]
+    end
+    return C
+end
+
+function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_show=nothing, out=nothing)
+    length(run_dirs) >= 2 || error("Give at least two runs that differ only in the amplitude")
+    runs = []
+    for dir in run_dirs
+        dir = abspath(dir)
+        waves = read_waveforms(dir)
+        if observer === nothing
+            k = something(findfirst(w -> w.kind == :r, waves), 1)
+            observer = observer_label(waves[k])
+        end
+        k = findfirst(w -> observer_label(w) == observer, waves)
+        k === nothing && error("Run $dir has no observer $observer")
+        push!(runs, (dir=dir, D=run_dimension(dir), M0=Float64(run_config_value(dir, "M0", 1.0)),
+                     eps=Float64(run_config_value(dir, "pulse_amplitude", NaN)), w=waves[k]))
+    end
+    sort!(runs; by=r -> r.eps)
+    D = runs[1].D; M = runs[1].M0
+    all(r -> r.D == D && r.M0 == M, runs) || error("The runs must have the same dimension and M0")
+    allunique([r.eps for r in runs]) || error("Two runs have the same amplitude")
+    eps = [r.eps for r in runs]
+    n = length(runs)
+    eps_show = Float64(something(eps_show, eps[(n + 1) ÷ 2]))
+    out = abspath(something(out, joinpath("results", "amplitude_scan_$observer")))
+    mkpath(out)
+
+    # Common times: those of the smallest-amplitude run inside every run's range.
+    tlo = maximum(r.w.t[1] for r in runs); thi = minimum(r.w.t[end] for r in runs)
+    t = [x for x in runs[1].w.t if tlo <= x <= thi]
+    Y = zeros(length(t), n)
+    for (j, r) in enumerate(runs)
+        same = length(r.w.t) >= length(t) && r.w.t[1:length(t)] == t
+        Y[:, j] .= (same ? r.w.phi[1:length(t)] : [interp4(r.w.t, r.w.phi, x) for x in t]) ./ r.eps
+    end
+    nterms = n >= 4 ? 3 : 2
+    C = split_amplitudes(eps, Y, nterms)
+    a1, a3 = C[:, 1], C[:, 2]
+    C2 = nterms == 3 ? split_amplitudes(eps, Y, 2) : nothing
+    # Largest relative misfit of the split after the early transient.
+    model = hcat([sum(C[:, k] .* eps[j]^(2k - 2) for k in 1:nterms) for j in 1:n]...)
+    late = findall(>=(100M), t)
+    misfit = isempty(late) ? NaN : maximum(abs.(model[late, :] .- Y[late, :]) ./ abs.(Y[late, :]))
+
+    csv = joinpath(out, "amplitude_scan_$observer.csv")
+    open(csv, "w") do io
+        println(io, "t,", join([@sprintf("phi_over_eps(eps=%g)", e) for e in eps], ","), ",a1,a3",
+                nterms == 3 ? ",a5,a1_two_term,a3_two_term" : "")
+        for i in eachindex(t)
+            vals = [t[i]; Y[i, :]; C[i, :]; C2 === nothing ? Float64[] : C2[i, :]]
+            println(io, join([@sprintf("%.12e", v) for v in vals], ","))
+        end
+    end
+
+    GLMakie.activate!()
+    # Light to dark blue with growing amplitude.
+    c1, c2 = (0.518, 0.725, 0.953), (0.059, 0.290, 0.588)
+    cols = [RGBf((c1 .+ (c2 .- c1) .* ((k - 1)/max(n - 1, 1)))...) for k in 1:n]
+    blue = RGBf(0.145, 0.49, 0.878); orange = RGBf(0.957, 0.447, 0.188); light = RGBf(0.518, 0.725, 0.953)
+    sub = @sprintf("D = %d · observer %s · %s · runs: %s", D, observer_name(runs[1].w, M),
+                   run_config_value(runs[1].dir, "precision", "Float64"),
+                   join(basename.(normpath.(run_dirs)), ", "))
+    paths = String[]
+    pos(x) = [v != 0 ? abs(v) : NaN for v in x]
+
+    # 1. |φ|/ε for every run.
+    fig = Figure(size=(1150, 760), fontsize=17)
+    ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ| / ε",
+              title="Signal divided by amplitude\n" * sub, titlealign=:left)
+    k10 = findall(>=(10M), t)
+    for (j, r) in enumerate(runs)
+        lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=cols[j], linewidth=2,
+               label=@sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show))
+    end
+    axislegend(ax, position=:lb)
+    push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig)
+
+    # 2. Linear and cubic parts at eps_show, with the reference tails.
+    fig = Figure(size=(1150, 760), fontsize=17)
+    ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ|",
+              title=@sprintf("Linear and cubic parts at ε = %g (φ/ε = a₁ + a₃ε²%s fitted per time over %d runs, misfit ≤ %.1e after t = 100 M₀)\n",
+                             eps_show, nterms == 3 ? " + a₅ε⁴" : "", n, misfit) * sub, titlealign=:left)
+    k50 = findall(>=(50M), t)
+    jshow = findfirst(r -> isapprox(r.eps, eps_show; rtol=1e-9), runs)
+    full = jshow === nothing ? sum(C[:, k] .* eps_show^(2k - 1) for k in 1:nterms) :
+                               Y[:, jshow] .* eps_show
+    lin = a1 .* eps_show; cub = a3 .* eps_show^3
+    lines!(ax, t[k50] ./ M, pos(full[k50]); color=:black, linewidth=3, label=@sprintf("full signal, ε = %g", eps_show))
+    lines!(ax, t[k50] ./ M, pos(lin[k50]); color=blue, linewidth=2, label="linear part a₁ε")
+    lines!(ax, t[k50] ./ M, pos(cub[k50]); color=orange, linewidth=2, label="cubic part a₃ε³")
+    # Crossing: first time after 100 M0 from which the cubic part stays larger.
+    icross = findfirst(i -> t[i] >= 100M && all(j -> abs(cub[j]) > abs(lin[j]), i:length(t)), eachindex(t))
+    if icross !== nothing
+        vlines!(ax, [t[icross]/M]; color=TXT2, linestyle=:dot, linewidth=1.5)
+        text!(ax, t[icross]/M, maximum(abs, full[k50]); text=@sprintf("  cubic > linear\n  from t ≈ %.0f M₀", t[icross]/M),
+              align=(:left, :top), fontsize=14, color=TXT2)
+    end
+    # Each reference line goes with the part whose late slope is closest to it,
+    # offset by a factor so that it does not hide the data.
+    tend = t[end]
+    for (j, rf) in enumerate(tail_references(D))
+        sl = [window_slope(t, a1, tend - SLOPE_HALFWIDTH*M, SLOPE_HALFWIDTH*M),
+              window_slope(t, a3, tend - SLOPE_HALFWIDTH*M, SLOPE_HALFWIDTH*M)]
+        part, factor = abs(-rf.p - sl[1]) < abs(-rf.p - sl[2]) || isnan(sl[2]) ? (lin, 0.02) : (cub, 50.0)
+        ta = rf.anchor === :early ? min(2EARLY_ANCHOR*M, tend) : tend
+        ia = clamp(searchsortedfirst(t, ta), 1, length(t))
+        tg = exp.(range(log(max(2EARLY_ANCHOR*M/1.5, 0.2tend)), log(tend), length=50))
+        lines!(ax, tg ./ M, factor .* abs(part[ia]) .* (t[ia] ./ tg).^rf.p; color=TXT2, linestyle=:dash,
+               linewidth=1.5, label=@sprintf("%s (×%g, anchored at t/M₀ = %.0f)", rf.label, factor, t[ia]/M))
+    end
+    axislegend(ax, position=:lb)
+    push!(paths, joinpath(out, "amplitude_scan_fig2_linear_cubic_split.png")); save(paths[end], fig)
+
+    # 3. Local slopes of a1 and a3.
+    fig = Figure(size=(1150, 700), fontsize=17)
+    ax = Axis(fig[1, 1], xlabel="t / M₀ (centre of a $(Int(2SLOPE_HALFWIDTH)) M₀ window)",
+              ylabel="local slope d ln|·| / d ln t", title="Local power-law slopes of the linear and cubic parts\n" * sub,
+              titlealign=:left)
+    cs = collect(250M:5M:(tend - SLOPE_HALFWIDTH*M))
+    if !isempty(cs)
+        h = SLOPE_HALFWIDTH*M
+        lines!(ax, cs ./ M, [window_slope(t, a3, c, h) for c in cs]; color=orange, linewidth=2.5, label="cubic part a₃")
+        lines!(ax, cs ./ M, [window_slope(t, a1, c, h) for c in cs]; color=blue, linewidth=2.5,
+               label=nterms == 3 ? "linear part a₁ (fit with ε⁴ term)" : "linear part a₁")
+        C2 === nothing || lines!(ax, cs ./ M, [window_slope(t, C2[:, 1], c, h) for c in cs]; color=light,
+                                 linewidth=2, linestyle=:dash, label="linear part a₁ (fit without ε⁴ term)")
+    end
+    for rf in tail_references(D)
+        hlines!(ax, [-rf.p]; color=TXT2, linestyle=:dot, linewidth=1.2)
+    end
+    axislegend(ax, position=:lc)
+    push!(paths, joinpath(out, "amplitude_scan_fig3_local_slopes.png")); save(paths[end], fig)
+
+    println("Amplitude scan at ", observer, " over ε = ", join([@sprintf("%g", e) for e in eps], ", "),
+            @sprintf(": split misfit ≤ %.2e after t = 100 M0", misfit))
+    if !isempty(cs)
+        for (c1, c2) in ((300, 400), (400, 500), (500, 600), (700, 800), (900, 1000))
+            c2*M <= tend || continue
+            @printf("  slopes on t in [%d, %d]: a1 %.3f, a3 %.3f\n", c1, c2,
+                    window_slope(t, a1, (c1 + c2)*M/2, (c2 - c1)*M/2), window_slope(t, a3, (c1 + c2)*M/2, (c2 - c1)*M/2))
+        end
+    end
+    println("Saved: ", csv)
+    foreach(p -> println("Saved: ", p), paths)
+    return paths
+end
+
+function amplitude_scan_main(args::Vector{String}=ARGS)
+    dirs = String[]; observer = nothing; eps_show = nothing; out = nothing
+    i = 1
+    while i <= length(args)
+        a = args[i]
+        if a in ("--observer", "--eps", "--out")
+            i < length(args) || error("$a needs a value")
+            v = args[i+1]
+            a == "--observer" ? (observer = v) : a == "--eps" ? (eps_show = parse(Float64, v)) : (out = v)
+            i += 2
+        else
+            push!(dirs, a); i += 1
+        end
+    end
+    length(dirs) >= 2 || error("Usage: render_amplitude_scan.jl <run_dir> <run_dir> ... [--observer r30] [--eps 1e-4] [--out dir]")
+    return make_amplitude_scan(dirs; observer=observer, eps_show=eps_show, out=out)
+end
+
+if abspath(PROGRAM_FILE) == abspath(@__FILE__)
+    amplitude_scan_main(ARGS)
+end

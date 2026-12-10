@@ -41,12 +41,13 @@ using .Diagnostics: diagnostics
 using .DataOutput: RunData, save_run, load_run, save_csv, save_waveforms, waveform_filename, waveform_filename_r
 using .Parameters: read_parameters, warn_outer_boundary, warn_cutoff
 using .Evolution: run_evolution, vacuum_rhs
-using .Analysis: fit_qnm, local_power_index, local_loglog_slope, fit_tail_model, fit_qnm_tail
+using .Analysis: fit_qnm, local_power_index, local_loglog_slope, fit_tail_model, fit_qnm_tail,
+                 fit_two_tails
 
 export Config, radial_grid, schwarzschild_fields, tangherlini_fields,
        initial_data, diagnostics, run_evolution, vacuum_rhs, RunData,
        read_parameters, warn_outer_boundary, warn_cutoff,
        save_run, load_run, save_csv, save_waveforms, waveform_filename, waveform_filename_r,
        fit_qnm, local_power_index, local_loglog_slope, fit_tail_model,
-       fit_qnm_tail, mmief_outgoing_delay
+       fit_qnm_tail, fit_two_tails, mmief_outgoing_delay
 end # module MMIEF

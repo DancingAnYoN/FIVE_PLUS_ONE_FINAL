@@ -1,11 +1,14 @@
 # Plot observer waveforms together with the ringdown fits saved by
 # scripts/check_qnm_vs_theory.jl (qnm_comparison.csv), and compare the fitted
-# frequencies with the scalar l = 0 Schwarzschild mode.
+# frequencies with the scalar l = 0 mode of the run's dimension
+# (scripts/reference_values.jl: D = 4 Schwarzschild, D = 6 Tangherlini).
 #   julia --project=viz scripts/render_qnm_visualization.jl results/example [--show]
 # Writes qnm_overview.png and qnm_fit_J<J>.png into the run directory.
 # Standalone: reads the CSV/TOML files directly and does not load MMIEF.
 using Printf
 using GLMakie
+isdefined(@__MODULE__, :ReferenceValues) || include(joinpath(@__DIR__, "reference_values.jl"))
+using .ReferenceValues: qnm_reference, run_dimension, run_summary
 
 # -------------------------
 # Lightweight CSV utilities
@@ -231,9 +234,11 @@ end
 # Build qnm_overview.png (waveforms, log amplitude, fitted windows, fitted vs
 # theoretical frequencies) and one qnm_fit_J<J>.png per observer with a fit.
 function make_qnm_overview(run_dir::AbstractString; show_window::Bool=false)
-    # Scalar l = 0 fundamental Schwarzschild mode, M_f ω = 0.110455 - 0.104896 i.
-    theory_wR = 0.110455
-    theory_g  = 0.104896
+    # Scalar l = 0 fundamental mode of the run's dimension, in units of M_f.
+    ref = qnm_reference(run_dimension(run_dir))
+    ref === nothing && error("No reference QNM for D = $(run_dimension(run_dir))")
+    theory_wR = ref.omegaM
+    theory_g  = ref.gammaM
 
     M0, Mf = run_mass_scales(run_dir)
     obs = load_observer_data(run_dir, M0)
@@ -306,7 +311,8 @@ function make_qnm_overview(run_dir::AbstractString; show_window::Bool=false)
 
     # Add text summary
     summary_lines = String[]
-    push!(summary_lines, @sprintf("Theory: Mf·ωR = %.6f, Mf·Γ = %.6f", theory_wR, theory_g))
+    push!(summary_lines, run_summary(run_dir))
+    push!(summary_lines, @sprintf("Theory (%s): Mf·ωR = %.6f, Mf·Γ = %.6f", ref.name, theory_wR, theory_g))
     for J in Jvals
         if haskey(fits, J)
             fit = fits[J]
