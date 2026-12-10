@@ -278,12 +278,14 @@ function fit_two_tails(t::AbstractVector{<:Real}, y::AbstractVector{<:Real};
     n = length(tw)
     # Residual vector and amplitudes for the scaled corrections x. The basis
     # functions are (ts/t)^p exp(x1 u + x2 u²), so the amplitudes are W ts^-p.
-    function project(x)
-        X = hcat(exp.(-p1 .* lt .+ x[1] .* u .+ x[2] .* u.^2) .* winv,
-                 exp.(-p2 .* lt .+ x[3] .* u .+ x[4] .* u.^2) .* winv)
-        c = lstsq_small(X, ones(n))
-        r = c[1] .* view(X,:,1) .+ c[2] .* view(X,:,2) .- 1
-        return r, c
+    # (Its locals must not share names with the variables of fit_two_tails: a
+    # Julia closure assigns to the enclosing function's variables of that name.)
+    function project(xx)
+        Xp = hcat(exp.(-p1 .* lt .+ xx[1] .* u .+ xx[2] .* u.^2) .* winv,
+                  exp.(-p2 .* lt .+ xx[3] .* u .+ xx[4] .* u.^2) .* winv)
+        cp = lstsq_small(Xp, ones(n))
+        rp = cp[1] .* view(Xp,:,1) .+ cp[2] .* view(Xp,:,2) .- 1
+        return rp, cp
     end
     x = zeros(4)
     r, c = project(x)
