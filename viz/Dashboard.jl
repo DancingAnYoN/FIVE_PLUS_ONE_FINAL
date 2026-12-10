@@ -5,7 +5,7 @@
 module Dashboard
 using GLMakie
 using Printf
-using MMIEF: RunData, fit_qnm, local_power_index
+using MMIEF: RunData, fit_qnm, local_loglog_slope
 using ..ReferenceValues: qnm_reference, qnm_coarse_box, tail_references, default_qnm_windows, log_plot_window,
                          EARLY_ANCHOR, observer_name
 
@@ -96,8 +96,15 @@ function make_dashboard(data::RunData;
         fit = fit_qnm(T, refwave; tlo=tlo, thi=thi, mass=data.masses_h[end],
                       box=qnm_coarse_box(ref), refinements=5)
     end
-    lpis = [local_power_index(T, signal;
-                peak_halfwidth=12*M, fit_halfwidth=24*M, tstart=(D == 6 ? 140 : 100)*M)
+    # Local power index p = -d ln|φ| / d ln T (local least-squares slope over
+    # ±25 M0, as in render_tail.jl), after the peak of |φ| and its last sign
+    # change, where the tail is monotone. (The peak-envelope estimate
+    # local_power_index needs oscillations and is biased on monotone tails.)
+    function tail_start(y)
+        zc = findlast(i -> sign(y[i]) != sign(y[i+1]), 1:length(y)-1)
+        return T[max(zc === nothing ? 1 : zc + 1, argmax(abs.(y)))]
+    end
+    lpis = [local_loglog_slope(T, signal; halfwidth=25.0*M, tstart=tail_start(signal))
             for signal in signals]
 
     fig = Figure(size=(1550, 1040), fontsize=17)
@@ -113,8 +120,8 @@ function make_dashboard(data::RunData;
                    xlabel="t / M₀", ylabel="φ(t)")
     ax_tail = Axis(fig[2,2], title="Power-law tail (log–log)",
                    xlabel="log₁₀(t / M₀)", ylabel="log₁₀ |φ|")
-    ax_lpi = Axis(fig[3,1], title="Local decay exponent (peak envelope)",
-                  xlabel="t / M₀", ylabel="−d ln(envelope) / d ln t")
+    ax_lpi = Axis(fig[3,1], title="Local power index of the tail (fit window ±25 M₀)",
+                  xlabel="t / M₀", ylabel="p = −d ln|φ| / d ln t")
     ax_constraints = Axis(fig[3,2], title="Constraint diagnostics",
                           xlabel="t / M₀", ylabel="log₁₀ |residual|")
 
@@ -123,13 +130,19 @@ function make_dashboard(data::RunData;
     # them for a given snapshot, which redraws the figure.
     pulse_obs = Observable(Point2f[])
     horizon_obs = Observable(Float32[2.0])
-    lines!(ax_pulse, pulse_obs; color=:royalblue, linewidth=2.5)
+    # The initial pulse as a reference: the PNG shows the final snapshot, by
+    # which the pulse has long left the window.
+    lines!(ax_pulse, Point2f[p2((data.r[1:p.profile_stride:end][i] + data.frame_shift[1])/M,
+                                data.frame_profiles[1][i]) for i in eachindex(data.frame_profiles[1])];
+           color=:gray60, linestyle=:dash, linewidth=2, label="t = 0")
+    lines!(ax_pulse, pulse_obs; color=:royalblue, linewidth=2.5, label="current snapshot")
     vlines!(ax_pulse, horizon_obs; color=:firebrick, linestyle=:dash,
             linewidth=2, label="Apparent horizon")
     xlims!(ax_pulse, 2.0, min(p.rmax/M, max(60.0, 4p.pulse_r0/M)))
     ylim = max(1e-9, maximum(maximum(abs, profile)
                             for profile in data.frame_profiles))
     ylims!(ax_pulse, -1.2*ylim, 1.2*ylim)
+    axislegend(ax_pulse, position=:rt)
 
     horizon_mass = Observable(Point2f[])
     lines!(ax_mass, horizon_mass; color=:firebrick, linewidth=2.3,

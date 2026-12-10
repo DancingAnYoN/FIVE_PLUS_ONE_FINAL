@@ -99,6 +99,10 @@ function make_pulse_movie(data::RunData;
     vlines!(ax_pulse,hJ;color=:firebrick,linewidth=3,linestyle=:dash,
             label="Apparent horizon")
     hlines!(ax_pulse,[0.0];color=(:black,0.25),linewidth=1)
+    # The initial pulse, faint, as a reference for the later frames.
+    lines!(ax_pulse,Point2f[Point2f(Float32((rvec[i]+data.frame_shift[1])/M),Float32(normalized[1][i]))
+                            for i in eachindex(rvec)];
+           color=:gray60,linewidth=2,linestyle=:dash,label="Jφ at t = 0")
     pulse=Observable(Point2f[])
     lines!(ax_pulse,pulse;color=:royalblue,linewidth=3.6,
            label="Scalar wave Jφ")

@@ -127,9 +127,9 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     c1, c2 = (0.518, 0.725, 0.953), (0.059, 0.290, 0.588)
     cols = [RGBf((c1 .+ (c2 .- c1) .* ((k - 1)/max(n - 1, 1)))...) for k in 1:n]
     blue = RGBf(0.145, 0.49, 0.878); orange = RGBf(0.957, 0.447, 0.188); light = RGBf(0.518, 0.725, 0.953)
-    sub = @sprintf("D = %d · observer %s · %s · runs: %s", D, observer_name(runs[1].w, M),
-                   run_config_value(runs[1].dir, "precision", "Float64"),
-                   join(basename.(normpath.(run_dirs)), ", "))
+    sub = @sprintf("D = %d · observer %s · %s · %d runs, ε = %s", D, observer_name(runs[1].w, M),
+                   run_config_value(runs[1].dir, "precision", "Float64"), n,
+                   join([@sprintf("%g", e) for e in eps], ", "))
     paths = String[]
     pos(x) = [v != 0 ? abs(v) : NaN for v in x]
 
@@ -154,8 +154,8 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     # 2. Linear and cubic parts at eps_show, with the reference tails.
     fig = Figure(size=(1150, 760), fontsize=17)
     ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ|",
-              title=@sprintf("Linear and cubic parts at ε = %g (φ/ε = a₁ + a₃ε²%s fitted per time over %d runs, misfit ≤ %.1e of the envelope after t = 100 M₀)\n",
-                             eps_show, nterms == 3 ? " + a₅ε⁴" : "", n, misfit) * sub, titlealign=:left)
+              title=@sprintf("Linear and cubic parts at ε = %g: φ/ε = a₁ + a₃ε²%s per time (misfit ≤ %.1e of |φ|/ε)\n",
+                             eps_show, nterms == 3 ? " + a₅ε⁴" : "", misfit) * sub, titlealign=:left)
     k50 = findall(>=(50M), t)
     jshow = findfirst(r -> isapprox(r.eps, eps_show; rtol=1e-9), runs)
     full = jshow === nothing ? sum(C[:, k] .* eps_show^(2k - 1) for k in 1:nterms) :
