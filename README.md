@@ -112,6 +112,24 @@ julia --project=viz scripts/render_qnm_visualization.jl results/example
 
 These read the saved files; they never rerun the simulation.
 
+### Everything in one go (PowerShell)
+
+`scripts/run_all.ps1` runs the whole pipeline for one parameter file:
+environment setup, the simulation, the tail and ringdown fits, the QNM
+comparison and every plot and movie above. The ringdown/QNM steps are D = 4
+only and are skipped for other dimensions; a failed plot does not stop the
+remaining ones.
+
+```powershell
+.\scripts\run_all.ps1                                          # params/example.toml
+.\scripts\run_all.ps1 -ParamFile params\my_run.toml -TailTMin 250 -NoMovie
+.\scripts\run_all.ps1 -ParamFile params\my_run.toml -SkipSetup -SkipRun   # re-analyse a saved run
+```
+
+Other switches: `-RingdownT1`, `-RingdownT2`, `-SkipViz`, `-Julia <path>`;
+`Get-Help .\scripts\run_all.ps1 -Detailed` lists them all. If script
+execution is blocked, run `powershell -ExecutionPolicy Bypass -File scripts\run_all.ps1`.
+
 ## 5. Tests
 
 ```powershell
