@@ -164,9 +164,20 @@ runs) and writes `amplitude_scan_<obs>.csv` and three figures: `|phi|/ε` of
 every run, the split into the linear part `a1 ε` and the cubic part `a3 ε³`
 with the reference tails, and the local slopes of both parts.
 
+A long run made with `.github/workflows/run_long.yml` comes back in pieces
+(artifacts `results-part1`, `results-part2`, ...), each holding its own time
+span; join them into one run folder before the analysis:
+
+```powershell
+julia scripts/merge_parts.jl results/<name> part1/<name> part2/<name> [part3/<name> ...]
+```
+
 The GitHub workflow `.github/workflows/viz.yml` runs every analysis and plot
 script on three short D = 6 runs (`test/viz/viz_amp*.toml`, Float64, t = 400)
-and uploads the outputs as an artifact.
+on every push that touches the code, and, started by hand with `run_ids`
+(workflow run ids of `run_params.yml`/`run_long.yml` runs, main run first),
+on the downloaded and joined results of those runs, with the amplitude scan
+over all of them. The outputs are uploaded as an artifact.
 
 ### Everything in one go (PowerShell)
 

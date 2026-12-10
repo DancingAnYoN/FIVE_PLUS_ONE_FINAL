@@ -1,11 +1,17 @@
 name: Analysis and visualization scripts
 
-# Runs every analysis and plotting script on three short D = 6 runs
-# (test/viz/viz_amp*.toml: the reference initial data in Float64 to t = 400 M0,
-# amplitudes 2e-3, 4e-3, 8e-3). GLMakie renders through xvfb. The results
-# folder, with all PNG/CSV/MP4 outputs, is uploaded as an artifact; each PNG is
-# also printed base64-encoded in the last step, so the plots can be checked
-# from the job log alone.
+# smoke (on push, or on a manual run without run_ids): every analysis and
+#   plotting script on three short D = 6 runs (test/viz/viz_amp*.toml: the
+#   reference initial data in Float64 to t = 400 M0, amplitudes 2e-3, 4e-3,
+#   8e-3; these large amplitudes grow the hole by 5-19 %, so their plots test
+#   the scripts, not the physics).
+# runs (manual run with run_ids): the same analysis on the results of earlier
+#   run_params.yml / run_long.yml runs (artifacts "results" or "results-part<k>",
+#   joined with scripts/merge_parts.jl), the first run id being the main run;
+#   with two or more runs also the amplitude scan over all of them.
+# GLMakie renders through xvfb. The outputs are uploaded as an artifact; each
+# PNG is also printed base64-encoded in the last step, so the plots can be
+# checked from the job log alone.
 on:
   push:
     paths:
@@ -15,9 +21,15 @@ on:
       - 'test/viz/**'
       - '.github/workflows/viz.yml'
   workflow_dispatch:
+    inputs:
+      run_ids:
+        description: "Workflow run ids whose results to analyse, space separated (main run first); empty = smoke test"
+        required: false
+        default: ""
 
 jobs:
   viz:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_ids == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -88,6 +100,101 @@ jobs:
             done
           fi
           for f in results/viz_amp1x/*.png results/amplitude_scan/*.png; do
+            [ -f "$f" ] || continue
+            echo "=====BEGIN $f"
+            base64 -w 120 "$f"
+            echo "=====END $f"
+          done
+
+  runs:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ids != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: System packages for GLMakie under xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xorg-dev mesa-utils libgl1 libglu1-mesa freeglut3-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+      - name: Instantiate the core and viz environments
+        shell: bash
+        run: |
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --project=viz -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate(); Pkg.precompile()'
+      - name: Download and join the results of the runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IDS: ${{ inputs.run_ids }}
+        run: |
+          mkdir -p results
+          : > run_dirs.txt
+          for id in $RUN_IDS; do
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'results*' --dir "dl/$id"
+            # Run folders (with config.toml) of the parts, in part order.
+            mapfile -t parts < <(find "dl/$id" -name config.toml -printf '%h\n' | sort -V)
+            name=$(basename "${parts[0]}")
+            julia scripts/merge_parts.jl "results/$name" "${parts[@]}"
+            echo "results/$name" >> run_dirs.txt
+          done
+          cat run_dirs.txt
+      - name: Fits (tail, ringdown, QNM) on the main run
+        shell: bash
+        run: |
+          R=$(head -1 run_dirs.txt)
+          julia --project=. scripts/fit_tail.jl $R
+          julia --project=. scripts/fit_ringdown.jl $R --no-plot
+          julia --project=. scripts/analyze_waveforms.jl $R
+          julia --project=. scripts/check_qnm_vs_theory.jl $R
+          julia --project=. scripts/interpret_qnm_results.jl $R
+      - name: Plots
+        shell: bash
+        run: |
+          R=$(head -1 run_dirs.txt)
+          ALL=$(tr '\n' ' ' < run_dirs.txt)
+          N=$(wc -l < run_dirs.txt)
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash -euo pipefail -c "
+            julia --project=viz scripts/render_tail.jl $R
+            julia --project=viz scripts/render_ringdown.jl $R
+            julia --project=viz scripts/render_observer_history.jl $R
+            julia --project=viz scripts/render_qnm_visualization.jl $R
+            julia --project=viz scripts/render_constrained.jl $R --movie
+            if [ $N -ge 2 ]; then
+              julia --project=viz scripts/render_amplitude_scan.jl $ALL --out results/amplitude_scan
+            fi
+          "
+          mkdir -p results/amplitude_scan
+          ls -la $R results/amplitude_scan
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viz-runs
+          path: |
+            results/
+            !results/*/snapshots.csv
+          retention-days: 14
+      - name: Print the fit tables
+        if: always()
+        shell: bash
+        run: |
+          R=$(head -1 run_dirs.txt)
+          for f in $R/tail_fit.csv $R/tail_fit_two.csv $R/ringdown_fit.csv $R/qnm_comparison.csv; do
+            [ -f "$f" ] && { echo "== $f"; cat "$f"; }
+          done
+      - name: Print the plots (base64)
+        if: always()
+        shell: bash
+        run: |
+          R=$(head -1 run_dirs.txt)
+          for f in $R/*.png results/amplitude_scan/*.png; do
             [ -f "$f" ] || continue
             echo "=====BEGIN $f"
             base64 -w 120 "$f"
