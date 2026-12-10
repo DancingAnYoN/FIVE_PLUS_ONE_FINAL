@@ -182,8 +182,8 @@ function make_tail_plot(run_dir::AbstractString; slopes=nothing, observer_time::
     ylims!(ax1, ylo, 3*ymax)
     xlims!(ax2, 0, t[end]/M)
     ylims!(ax2, 0, max(8.0, ceil(max(pmax_ref, min(pmax_seen, 20.0))) + 2))
-    # Upper right is empty on a decaying waveform (the peak is at early t).
-    axislegend(ax1, position=:rt, labelsize=13)
+    # Lower left: below the rise of the pulse, clear of the ringdown and the tail.
+    axislegend(ax1, position=:lb, labelsize=13)
     axislegend(ax2, position=:rb, labelsize=13)
     Label(fig[2, 1:2],
           "$tname is $(observer_time ? "observer time T = t − f" : "coordinate time t (T = t − f differs by f ≪ 1 M₀ for weak pulses)"). " *
