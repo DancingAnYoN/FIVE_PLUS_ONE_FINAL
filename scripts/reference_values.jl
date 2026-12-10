@@ -11,7 +11,8 @@ using Printf
 export run_config_value, run_dimension, run_summary, qnm_reference, qnm_search_box,
        qnm_coarse_box, tail_references, parse_slopes, superscript, EARLY_ANCHOR,
        default_tail_tmin, default_ringdown_window, default_qnm_windows,
-       Waveform, read_waveforms, observer_label, observer_name, log_plot_window, log_ticks
+       Waveform, read_waveforms, observer_label, observer_name, log_plot_window, log_ticks,
+       decade_ticks
 
 # ---------------------------------------------------------------------------
 # Scalar l = 0 fundamental quasinormal mode, ω = ω_R - iΓ for exp(-iωt), in
@@ -247,6 +248,22 @@ function log_ticks(lo::Real, hi::Real)
     labels = [v >= 1 && isinteger(round(v; sigdigits=3)) ? @sprintf("%d", round(Int, v)) :
               @sprintf("%.3g", v) for v in cands]
     return cands, labels
+end
+
+"""
+    decade_ticks(lo, hi; maxticks=7) -> (values, labels)
+
+Ticks 10^k (labels "10⁻⁵") for a log |φ| axis over [lo, hi], every
+`step` decades with the smallest step that gives at most `maxticks` ticks.
+"""
+function decade_ticks(lo::Real, hi::Real; maxticks::Int=7)
+    (lo > 0 && hi > lo) || return (Float64[], String[])
+    k1, k2 = ceil(Int, log10(lo)), floor(Int, log10(hi))
+    k2 >= k1 || return ([Float64(lo), Float64(hi)], [@sprintf("%.1e", lo), @sprintf("%.1e", hi)])
+    step = max(1, cld(k2 - k1 + 1, maxticks))
+    ks = [k for k in k1:k2 if mod(k, step) == 0]
+    isempty(ks) && (ks = [k1])
+    return 10.0 .^ ks, ["10" * superscript(k) for k in ks]
 end
 
 end # module ReferenceValues

@@ -4,6 +4,8 @@ using MMIEF
 # included at top level so its functions are callable from the testsets.
 isdefined(@__MODULE__,:ReferenceValues) ||
     include(joinpath(@__DIR__,"..","..","scripts","reference_values.jl"))
+isdefined(@__MODULE__,:merge_parts) ||
+    include(joinpath(@__DIR__,"..","..","scripts","merge_parts.jl"))
 
 @testset "Outer scalar boundary projection, D = $D" for D in (4, 6)
     p=test_config(dimension=D,rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0)
@@ -171,4 +173,30 @@ end
         @test occursin("D = 6",RV.run_summary(dir))
     end
     @test RV.run_dimension(mktempdir()) == 4      # no config.toml: a run saved before the port
+    # Log-axis helpers of the plots.
+    t=collect(0.0:1.0:100.0); y=[x < 20 ? 1e-40*exp(x) : (x == 30 ? 1.0 : 1e-3*(30/x)^6) for x in t]
+    tl,yl=RV.log_plot_window(t,y)
+    @test yl ≈ 1e-3*(0.3)^6/3 && tl == t[findfirst(i -> y[i] >= yl, eachindex(t))]
+    @test RV.log_ticks(38.0,440.0)[1] == [50.0,100.0,200.0] && RV.log_ticks(1.0,1100.0)[2] == ["1","10","100","1000"]
+    v,l=RV.decade_ticks(1e-23,1e-4)
+    @test l == ["10"*RV.superscript(k) for k in -21:3:-6] && v ≈ 10.0 .^ (-21:3:-6)
+end
+
+@testset "Joining the pieces of a long run" begin
+    # A run to t = 1 and the same run to t = 2 overlap on [0, 1]: joined, they
+    # must give exactly the files of the longer run.
+    mktempdir() do dir
+        p1=test_config(dimension=6,rmax=40.0,dr=0.5,tmax=1.0,observers=[30.0],observers_r=[30.0],snapshot_dt=0.5)
+        p2=test_config(dimension=6,rmax=40.0,dr=0.5,tmax=2.0,observers=[30.0],observers_r=[30.0],snapshot_dt=0.5)
+        a=save_run(run_evolution(p1;verbose=false),joinpath(dir,"a"))
+        b=save_run(run_evolution(p2;verbose=false),joinpath(dir,"b"))
+        out=joinpath(dir,"joined")
+        merge_parts(out,[a,b])
+        for name in ("phi_J30.csv","phi_r30.csv","observers.csv","diagnostics.csv","snapshots.csv")
+            @test readlines(joinpath(out,name)) == readlines(joinpath(b,name))
+        end
+        @test readlines(joinpath(out,"final_state.csv")) == readlines(joinpath(b,"final_state.csv"))
+        @test load_run(out).times == load_run(b).times
+        @test_throws ErrorException merge_parts(a,[a,b])
+    end
 end

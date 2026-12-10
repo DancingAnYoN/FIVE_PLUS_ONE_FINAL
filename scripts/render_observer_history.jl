@@ -77,6 +77,7 @@ function make_observer_history(run_dir::AbstractString; show_window::Bool=false)
         ylims!(ax2, log10(ylo) - 0.5, nothing)
         xlims!(ax3, tlo, 1.1*tmax_all)
         ylims!(ax3, ylo, nothing)
+        ax3.yticks = decade_ticks(ylo, maximum(maximum(abs, w.phi) for w in waves))
         ax3.xticks = log_ticks(tlo, 1.1*tmax_all)
     end
     if pcomp !== nothing && isfinite(tpeak) && tend > tpeak
