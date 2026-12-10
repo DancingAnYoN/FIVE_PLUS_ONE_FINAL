@@ -1,5 +1,10 @@
 # MMIEF run parameters: copy this file, edit it, and run
 #   julia --project=. scripts/run.jl params/example.toml
+# The values below are the defaults: the reference 5+1 run (Float128, pulse at
+# r0 = 10 M0, dr = 0.125, rmax = 1060 M0, t = 1000 M0, observers J = r = 30 M0),
+# the same as params/T1000_r0_10_obs30_f128_rmax1060.toml. It takes about 11 h
+# on a GitHub runner (.github/workflows/run_long.yml); for a quick test set
+# precision = "Float64" (roughly 50-100x faster) and/or a smaller tmax.
 # Lengths and times are in units of M0 (G_D = c = 1); the initial apparent
 # horizon has areal radius r_h = 2 M0 in every dimension. Every key is optional:
 # a missing key takes the default given in the comment. Results go to
@@ -24,7 +29,7 @@ dimension = 6             # spacetime dimension D >= 4: 6 = the 5+1 system,
 # The pulse is ingoing at t = 0.
 M0 = 1.0                  # length unit, r_h = 2 M0 (default 1)
 pulse_amplitude = 1e-4    # 0 gives a vacuum Schwarzschild run (default 1e-4)
-pulse_r0 = 20.0           # pulse centre (default 20)
+pulse_r0 = 10.0           # pulse centre (default 10)
 pulse_sigma = 2.0         # pulse width (default 2)
 cutoff = false            # multiply by the cutoff chi (default false)
 cutoff_start = 6.0        # chi = 0 for r <= cutoff_start (default 6)
@@ -33,22 +38,23 @@ kr_ansatz = "marsa_choptuik"  # initial K^r_r: "marsa_choptuik" = Tangherlini A 
                           # "fortran" = set_kr of fortran_three_plus_one (default "marsa_choptuik")
 
 [grid]
-dr = 0.25                 # radial spacing (default 0.25)
-rmax = "auto"             # outer boundary; "auto" = smallest grid point
-                          # >= max(tmax + max(J, r) + 10, 70), so no boundary
-                          # signal reaches an observer before tmax (default "auto")
+dr = 0.125                # radial spacing (default 0.125)
+rmax = 1060.0             # outer boundary (default 1060: the initial-data disturbance
+                          # from the boundary reaches r = 30 only at t ~ 1030 > tmax);
+                          # "auto" = smallest grid point >= max(tmax + max(J, r) + 10, 70),
+                          # so no boundary signal reaches an observer before tmax
 
 [time]
-tmax = 600.0              # final coordinate time t (default 400)
+tmax = 1000.0             # final coordinate time t (default 1000)
 cfl = 0.125               # Courant number dt/dr; dr/8 keeps samples on multiples of output_dt (default 0.125)
 output_dt = 0.5           # cadence of observer samples and diagnostics (default 0.5)
 snapshot_dt = "auto"      # cadence of radial snapshots; "auto" = max(2, ceil(tmax/300)) (default "auto")
 
 [observers]
-J = [30.0]                # fixed areal radii J where phi(t, J) is recorded -> phi_J<J>.csv (default [10, 30, 50])
-r = [30.0]                # fixed grid coordinates r where phi(t, r) is recorded -> phi_r<r>.csv (default none)
+J = [30.0]                # fixed areal radii J where phi(t, J) is recorded -> phi_J<J>.csv (default [30])
+r = [30.0]                # fixed grid coordinates r where phi(t, r) is recorded -> phi_r<r>.csv (default [30])
 
 [numerics]
 ko_strength = 0.025       # Kreiss-Oliger dissipation, 0 to 0.15 (default 0.025)
 profile_stride = "auto"   # snapshots keep every n-th grid point; "auto" = about 1000 points (default "auto")
-precision = "Float64"     # "Float64" or "Float128" (quad: round-off ~1e-34, much slower) (default "Float64")
+precision = "Float128"    # "Float64" or "Float128" (quad: round-off ~1e-34, much slower) (default "Float128")

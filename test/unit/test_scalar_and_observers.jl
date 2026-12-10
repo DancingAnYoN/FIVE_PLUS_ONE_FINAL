@@ -2,10 +2,10 @@ using Test
 using MMIEF
 
 @testset "Scalar pulse initial data" begin
-    p=Config(rmax=80.0,dr=0.25,tmax=1.0,cutoff=true)
+    p=test_config(rmax=80.0,dr=0.25,tmax=1.0,cutoff=true)
     @test MMIEF.ScalarField.gaussian(2.0,p)==(0.0,0.0)
     # Default: plain Gaussian, no cutoff.
-    q=Config(rmax=80.0,dr=0.25,tmax=1.0)
+    q=test_config(rmax=80.0,dr=0.25,tmax=1.0)
     @test MMIEF.ScalarField.gaussian(8.0,q)[1] == q.pulse_amplitude*exp(-((8.0-q.pulse_r0)/q.pulse_sigma)^2)
     g,gp=MMIEF.ScalarField.gaussian(20.0,p)
     @test isapprox(g,p.pulse_amplitude;atol=1e-16)
@@ -14,7 +14,7 @@ using MMIEF
 end
 
 @testset "Fixed areal radius observers" begin
-    p=Config(rmax=80.0,dr=0.25,tmax=1.0)
+    p=test_config(rmax=80.0,dr=0.25,tmax=1.0)
     r=MMIEF.radial_grid(p)
     u=zeros(length(r),5)
     # Polynomial profile: 4-point Lagrange interpolation is exact.

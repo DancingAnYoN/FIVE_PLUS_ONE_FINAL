@@ -9,8 +9,9 @@ using MMIEF, Printf
 # dimension = 4: the oracle is the 3+1 solver of the tails_three_plus_one
 # reconstruction branch; the D-dimensional code must reproduce it in D = 4.
 const REFERENCE_CONFIG = (dimension=4, cutoff=true, rmax=80.0, dr=0.5, cfl=0.15, tmax=80.0, ko_strength=0.025,
-                          pulse_amplitude=1e-4, output_dt=0.5, snapshot_dt=1.0,
-                          profile_stride=2, observers=[10.0, 30.0, 50.0])
+                          pulse_amplitude=1e-4, pulse_r0=20.0, output_dt=0.5, snapshot_dt=1.0,
+                          profile_stride=2, observers=[10.0, 30.0, 50.0], observers_r=Float64[],
+                          precision="Float64")
 
 function write_reference(data, dir)
     open(joinpath(dir, "series.csv"), "w") do io

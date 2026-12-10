@@ -2,7 +2,7 @@ using Test
 using MMIEF
 
 @testset "Stationary Schwarzschild–Tangherlini evolution, D = $D" for D in (4, 6)
-    p=Config(dimension=D,rmax=80.0,dr=0.5,cfl=0.2,tmax=2.0,
+    p=test_config(dimension=D,rmax=80.0,dr=0.5,cfl=0.2,tmax=2.0,
              pulse_amplitude=0.0,output_dt=0.5,snapshot_dt=0.5)
     data=run_evolution(p;verbose=false)
     @test all(==(0.0),data.shifts)
@@ -18,7 +18,7 @@ using MMIEF
 end
 
 @testset "Weak coupled field short evolution, D = $D" for D in (4, 6)
-    p=Config(dimension=D,rmax=80.0,dr=0.5,cfl=0.2,tmax=4.0,
+    p=test_config(dimension=D,rmax=80.0,dr=0.5,cfl=0.2,tmax=4.0,
              output_dt=0.5,snapshot_dt=1.0)
     data=run_evolution(p;verbose=false)
     @test all(isfinite,data.final_state)
@@ -35,7 +35,7 @@ end
     @test v.fdot == 0.0
     @test abs(v.horizon_error) < 1e-11
 
-    vac=MMIEF.Config(dimension=D,rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
+    vac=test_config(dimension=D,rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
         pulse_amplitude=0.0,output_dt=0.125,snapshot_dt=0.125,
         ko_strength=0.025)
     data=run_evolution(vac;verbose=false)
@@ -45,7 +45,7 @@ end
     @test maximum(abs.(data.horizon_error)) < 1e-10
     @test all(isfinite, data.final_state)
 
-    pulse=MMIEF.Config(dimension=D,rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
+    pulse=test_config(dimension=D,rmax=70.0,dr=0.5,cfl=0.1,tmax=0.25,
         pulse_amplitude=1e-5,output_dt=0.125,snapshot_dt=0.125,
         ko_strength=0.025)
     d=run_evolution(pulse;verbose=false)
@@ -60,7 +60,7 @@ end
 @testset "5+1 accretion: horizon locking and mass budget" begin
     # A strong-ish ingoing pulse close to the hole, so it is absorbed within tmax.
     # The apparent horizon stays on r_h (aJB = 1) and f grows monotonically.
-    p=Config(dimension=6,rmax=60.0,dr=0.25,cfl=0.2,tmax=30.0,
+    p=test_config(dimension=6,rmax=60.0,dr=0.25,cfl=0.2,tmax=30.0,
              pulse_amplitude=2e-3,pulse_r0=12.0,pulse_sigma=1.5,
              cutoff_start=5.0,cutoff_end=7.0,observers=[20.0],
              output_dt=0.5,snapshot_dt=5.0)
@@ -78,7 +78,7 @@ end
     # mass-integration intervals are second order), so require a factor > 5.
     res=Float64[]
     for dr in (0.5, 0.25)
-        p=Config(dimension=6,rmax=60.0,dr=dr,cfl=0.2,tmax=10.0,
+        p=test_config(dimension=6,rmax=60.0,dr=dr,cfl=0.2,tmax=10.0,
                  pulse_amplitude=1e-3,pulse_r0=14.0,pulse_sigma=2.0,
                  observers=[20.0],output_dt=0.5,snapshot_dt=5.0)
         data=run_evolution(p;verbose=false)

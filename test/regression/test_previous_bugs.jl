@@ -10,7 +10,7 @@ end
 
 @testset "Regression: vacuum horizon shift" begin
     # One RK4 step of a vacuum run must leave f and the horizon mass unchanged.
-    p=Config(rmax=80.0,dr=0.5,cfl=0.2,tmax=0.1,
+    p=test_config(rmax=80.0,dr=0.5,cfl=0.2,tmax=0.1,
              pulse_amplitude=0.0,output_dt=0.1,snapshot_dt=0.1)
     data=run_evolution(p;verbose=false)
     @test data.times == [0.0, 0.1]

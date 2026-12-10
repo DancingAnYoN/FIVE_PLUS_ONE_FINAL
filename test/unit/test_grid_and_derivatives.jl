@@ -3,15 +3,15 @@ using MMIEF
 const FD=MMIEF.FiniteDifferences
 
 @testset "Grid and finite differences" begin
-    p=Config(rmax=80.0,dr=0.25,tmax=1.0)
+    p=test_config(rmax=80.0,dr=0.25,tmax=1.0)
     r=MMIEF.Grid.radial_grid(p)
     @test r[1] == 2*p.M0
     @test r[end] ≈ p.rmax
     @test all(isapprox.(diff(r),p.dr;atol=1e-14))
-    @test_throws ErrorException MMIEF.Grid.radial_grid(Config(dr=-0.1))
+    @test_throws ErrorException MMIEF.Grid.radial_grid(test_config(dr=-0.1))
     # (rmax - 2)/dr = 1765.9999999999998 in floating point: the grid must
     # still end at rmax (floor used to drop the last point).
-    q=Config(rmax=2+0.35*1766,dr=0.35,tmax=1.0)
+    q=test_config(rmax=2+0.35*1766,dr=0.35,tmax=1.0)
     rq=MMIEF.Grid.radial_grid(q)
     @test length(rq)==1767
     @test rq[end] ≈ q.rmax

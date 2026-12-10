@@ -241,6 +241,10 @@ function load_run(directory::AbstractString)
     raw=TOML.parsefile(joinpath(directory,"config.toml"))
     # Runs saved before the D-dimensional port have no "dimension": they are 3+1.
     haskey(raw,"dimension") || (raw["dimension"]=4)
+    # Keys added later: older runs were Float64 and had no r observers (the
+    # Config defaults are now Float128 and r = 30, which would misdescribe them).
+    haskey(raw,"precision") || (raw["precision"]="Float64")
+    haskey(raw,"observers_r") || (raw["observers_r"]=Float64[])
     opts=(Symbol(k)=>v for (k,v) in raw)
     p=Config(;opts...)
     # Grid and final state.

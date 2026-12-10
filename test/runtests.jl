@@ -1,5 +1,6 @@
 using Test
 using MMIEF
+include("test_config.jl")      # test_config: Config with the tests' pinned defaults
 include("unit/test_grid_and_derivatives.jl")
 include("unit/test_rk4.jl")
 include("unit/test_geometry_and_constraints.jl")

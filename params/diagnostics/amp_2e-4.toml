@@ -20,3 +20,6 @@ tmax = 400.0
 [observers]
 J = [30.0]
 r = [30.0]
+
+[numerics]
+precision = "Float64"       # was the default when this run was made

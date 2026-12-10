@@ -12,3 +12,10 @@ tmax = 5.0
 
 [observers]
 J = [10.0, 30.0]
+r = []
+
+[initial_data]
+pulse_r0 = 20.0
+
+[numerics]
+precision = "Float64"

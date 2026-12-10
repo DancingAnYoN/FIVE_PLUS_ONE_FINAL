@@ -3,24 +3,32 @@ using MMIEF
 
 @testset "Parameter file" begin
     root = joinpath(@__DIR__, "..", "..")
-    # The shipped example: T = 600, J = 30, automatic outer boundary.
+    # The shipped example is the reference run, i.e. the defaults: Float128,
+    # r0 = 10, dr = 0.125, rmax = 1060, T = 1000, J = r = 30.
     p, name, plot = read_parameters(joinpath(root, "params", "example.toml"))
     @test name == "example" && plot == false
-    @test p.dimension == 6
-    @test p.tmax == 600.0 && p.observers == [30.0] && p.dr == 0.25
+    @test p.dimension == 6 && p.precision == "Float128"
+    @test p.tmax == 1000.0 && p.observers == [30.0] && p.observers_r == [30.0] && p.dr == 0.125
     @test p.cfl == 0.125 && p.ko_strength == 0.025 && p.pulse_amplitude == 1e-4
-    @test p.rmax == 640.0                        # smallest grid point >= 600 + 30 + 10
-    @test p.snapshot_dt == 2.0 && p.profile_stride == 4
+    @test p.pulse_r0 == 10.0 && p.pulse_sigma == 2.0 && p.cutoff == false
+    @test p.rmax == 1060.0
+    @test p.snapshot_dt == 4.0 && p.profile_stride == 9
+    # ... and so is the parameter file it was run from.
+    ref, _, _ = read_parameters(joinpath(root, "params", "T1000_r0_10_obs30_f128_rmax1060.toml"))
+    @test all(getfield(ref, k) == getfield(Config(), k) for k in fieldnames(Config))
     mktempdir() do dir
         file(text) = (path = joinpath(dir, "run_a.toml"); write(path, text); path)
-        # Empty file: every value from the defaults; name from the file name.
+        # Empty file: every value from the defaults (= Config()); name from the file name.
         q, qname, _ = read_parameters(file(""))
         @test qname == "run_a"
-        @test q.rmax == 2 + 0.25*ceil((400 + 50 + 10 - 2)/0.25)
+        @test all(getfield(q, k) == getfield(Config(), k) for k in fieldnames(Config))
+        # rmax = "auto": smallest grid point >= tmax + max(J, r) + 10.
+        q, _, _ = read_parameters(file("[grid]\nrmax = \"auto\"\n"))
+        @test q.rmax == 2 + 0.125*ceil((1000 + 30 + 10 - 2)/0.125)
         # Lengths are in units of M0.
         q, _, _ = read_parameters(file("[initial_data]\nM0 = 2.0\n[grid]\nrmax = 100\ndr = 0.5\n[time]\ntmax = 10\n[observers]\nJ = 20\n"))
         @test q.M0 == 2.0 && q.rmax == 200.0 && q.dr == 1.0 && q.tmax == 20.0
-        @test q.observers == [40.0] && q.pulse_r0 == 40.0
+        @test q.observers == [40.0] && q.observers_r == [60.0] && q.pulse_r0 == 20.0
         # Typos and wrong types are errors, not silently ignored.
         @test_throws ErrorException read_parameters(file("[time]\ntmx = 10\n"))
         @test_throws ErrorException read_parameters(file("[timing]\ntmax = 10\n"))
@@ -45,7 +53,8 @@ end
 @testset "Fixed coordinate-radius observers" begin
     mktempdir() do dir
         path = joinpath(dir, "rcase.toml")
-        write(path, "[grid]\ndr = 0.5\nrmax = 70\n[time]\ntmax = 3\n[observers]\nJ = 30\nr = [30, 12.25]\n")
+        write(path, "[grid]\ndr = 0.5\nrmax = 70\n[time]\ntmax = 3\n[observers]\nJ = 30\nr = [30, 12.25]\n" *
+                    "[numerics]\nprecision = \"Float64\"\n")
         p, _, _ = read_parameters(path)
         @test p.observers == [30.0] && p.observers_r == [30.0, 12.25]
         data = run_evolution(p; verbose=false)
@@ -60,7 +69,7 @@ end
         # Only r observers: allowed. No observers at all: an error.
         write(path, "[observers]\nJ = []\nr = 30\n")
         @test read_parameters(path)[1].observers == Float64[]
-        write(path, "[observers]\nJ = []\n")
+        write(path, "[observers]\nJ = []\nr = []\n")
         @test_throws ErrorException read_parameters(path)
     end
 end

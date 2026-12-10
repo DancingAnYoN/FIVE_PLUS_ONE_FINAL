@@ -43,7 +43,9 @@ use the two more general skills for reusable derivations or algorithms.
   documents every key (format in `SETTINGS.md`). There are no size presets.
 - MATLAB/NumPy-style reasoning is not a substitute for verifying Julia semantics.
 - Example run: `julia --project=. scripts/run.jl params/example.toml`
-  (results in `results/example/`).
+  (results in `results/example/`). The example and the `Config` defaults are the
+  Float128 reference run (r0 = 10, dr = 0.125, rmax = 1060, t = 1000, J = r = 30,
+  about 11 h); tests pin small Float64 settings through `test/test_config.jl`.
 - Core tests: `julia --project=. -e 'using Pkg; Pkg.test()'`.
 - GLMakie is in **separate** `viz/` environment. First-time setup, from root:
   `julia --project=viz -e 'using Pkg; Pkg.develop(path=abspath(".")); Pkg.instantiate()'`.

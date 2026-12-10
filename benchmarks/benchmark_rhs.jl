@@ -4,7 +4,7 @@
 # The first calls compile; the measured calls should report zero allocations.
 using MMIEF
 const EV = MMIEF.Evolution
-p=Config(rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0)
+p=Config(rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0,precision="Float64")
 r,u=MMIEF.InitialData.initial_data(p)
 w=EV.Workspace(r)
 EV.set_vacuum_balance!(p,w)

@@ -11,6 +11,7 @@ cutoff = false
 
 [grid]
 dr = 0.25
+rmax = "auto"             # was the default when this run was made
 
 [time]
 tmax = 400.0
@@ -18,3 +19,6 @@ tmax = 400.0
 [observers]
 J = []
 r = [30.0]
+
+[numerics]
+precision = "Float64"       # was the default when this run was made

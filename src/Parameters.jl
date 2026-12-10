@@ -24,8 +24,8 @@ const SECTIONS = Dict(
 )
 
 # rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J, r),
-# and never closer than AUTO_MIN_RMAX (keeps the default pulse at r0 = 20 far
-# from the boundary). Both in units of M0.
+# and never closer than AUTO_MIN_RMAX (keeps a pulse near the hole far from the
+# boundary). Both in units of M0.
 const AUTO_MARGIN = 10.0
 const AUTO_MIN_RMAX = 70.0
 
@@ -34,13 +34,16 @@ const AUTO_MIN_RMAX = 70.0
 
 Read a parameter file. Lengths and times are given in units of M0 and scaled
 by `M0` (every key except `dimension`, `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
-`profile_stride`). Three keys are "auto" when
-they are missing or set to "auto":
+`profile_stride`). A missing key takes the `Config` default (the reference run:
+Float128, r0 = 10, dr = 0.125, rmax = 1060, tmax = 1000, J = r = 30). Automatic values:
 
-- `grid.rmax`: the smallest grid-aligned r_max >= max(tmax + max(J, r) + 10, 70),
-  so no outer-boundary signal can reach an observer before tmax;
-- `time.snapshot_dt`: max(2, ceil(tmax/300)), at most about 300 snapshots;
-- `numerics.profile_stride`: max(4, ceil(N/1000)), about 1000 points each.
+- `grid.rmax = "auto"` (only when set): the smallest grid-aligned
+  r_max >= max(tmax + max(J, r) + 10, 70), so no outer-boundary signal can reach
+  an observer before tmax;
+- `time.snapshot_dt` (missing or "auto"): max(2, ceil(tmax/300)), at most about
+  300 snapshots;
+- `numerics.profile_stride` (missing or "auto"): max(4, ceil(N/1000)), about
+  1000 points each.
 
 `name` (the output folder under results/) defaults to the file name without
 `.toml`; `plot` defaults to false.
@@ -80,7 +83,7 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     M0 = number(flat, "M0", d.M0, path)
     len(key, default) = M0 * number(flat, key, default/d.M0, path)   # lengths, times in M0
     radii(key, default) = (x = get(flat, key, default); x isa Real ? [x] : x)
-    J, R = radii("J", d.observers ./ d.M0), radii("r", Float64[])
+    J, R = radii("J", d.observers ./ d.M0), radii("r", d.observers_r ./ d.M0)
     for (key, x) in (("J", J), ("r", R))
         (x isa AbstractVector && all(v -> v isa Real, x)) ||
             error("$path: observers.$key must be a number or a list of numbers")
@@ -91,7 +94,7 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     tmax = len("tmax", d.tmax)
     dr = len("dr", d.dr)
     rh = 2*M0
-    rmax = if isauto(flat, "rmax")
+    rmax = if get(flat, "rmax", nothing) == "auto"
         target = M0*max(tmax/M0 + maximum([J; R]) + AUTO_MARGIN, AUTO_MIN_RMAX)
         rh + dr*ceil((target - rh)/dr - 1e-9)        # (rmax - 2M0)/dr is an integer
     else

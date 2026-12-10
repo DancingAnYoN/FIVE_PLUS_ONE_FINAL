@@ -2,7 +2,7 @@ using Test
 using MMIEF
 
 @testset "Versioned output and round-trip" begin
-    p=Config(rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0,
+    p=test_config(rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0,
              output_dt=0.5,snapshot_dt=0.5,profile_stride=2)
     data=run_evolution(p;verbose=false)
     mktempdir() do dir
@@ -31,7 +31,7 @@ end
 @testset "Per-observer (t, phi) waveform files" begin
     # Non-vacuum run with non-default observers, so phi is nonzero and the
     # file names exercise the %g formatting (12.5 -> "12.5", 40.0 -> "40").
-    p=Config(rmax=80.0,dr=0.5,tmax=1.0,output_dt=0.25,snapshot_dt=0.5,
+    p=test_config(rmax=80.0,dr=0.5,tmax=1.0,output_dt=0.25,snapshot_dt=0.5,
              profile_stride=2,observers=[12.5,40.0])
     data=run_evolution(p;verbose=false)
     @test any(!iszero,data.signals[1])
@@ -60,7 +60,7 @@ end
         @test isfile(joinpath(output,"phi_J12.5.csv"))
     end
     # Radii that coincide to 6 significant digits would overwrite each other.
-    q=Config(rmax=80.0,dr=0.5,tmax=1.0,observers=[30.0,30.0000001])
+    q=test_config(rmax=80.0,dr=0.5,tmax=1.0,observers=[30.0,30.0000001])
     clash=RunData(q,radial_grid(q),zeros(length(radial_grid(q)),5))
     mktempdir() do dir
         @test_throws ErrorException save_waveforms(clash,dir)

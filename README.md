@@ -31,21 +31,31 @@ julia --project=. scripts/run.jl my_run.toml --plot     # also render tail_loglo
 REPL: `include("scripts/run.jl"); run_file("params/example.toml")`.
 In Julia code: `p, name, plot = read_parameters("my_run.toml"); data = run_evolution(p)`.
 
-A minimal file only lists what differs from the defaults, for example a run
-to `t = 1000 M0` with observers at `J = 10, 30, 50 M0`:
+The defaults are the reference 5+1 run: Float128, pulse at `r0 = 10 M0`,
+`dr = 0.125`, `rmax = 1060 M0`, `t = 1000 M0`, observers at `J = r = 30 M0`
+(about 11 h on a GitHub runner, see `.github/workflows/run_long.yml`). A minimal
+file only lists what differs from them, for example a quick Float64 run to
+`t = 400 M0` with observers at `J = 10, 30, 50 M0`:
 
 ```toml
 [output]
-name = "T1000_J10-30-50"
+name = "T400_J10-30-50"
+
+[grid]
+dr = 0.25
+rmax = "auto"
 
 [time]
-tmax = 1000.0
+tmax = 400.0
 
 [observers]
 J = [10.0, 30.0, 50.0]
+
+[numerics]
+precision = "Float64"
 ```
 
-With `rmax = "auto"` (the default) the outer boundary is placed at
+With `rmax = "auto"` the outer boundary is placed at
 `r_max >= t_max + max(J, r) + 10`, so no outer-boundary signal can reach an
 observer during the run. The key reference is [SETTINGS.md](SETTINGS.md).
 

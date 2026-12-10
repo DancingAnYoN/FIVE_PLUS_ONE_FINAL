@@ -53,7 +53,7 @@ end
 end
 
 @testset "Constrained Gaussian initial geometry" begin
-    p=Config(rmax=80.0,dr=0.25,tmax=1.0)       # default D = 6
+    p=test_config(rmax=80.0,dr=0.25,tmax=1.0)       # default D = 6
     r,u=MMIEF.initial_data(p)
     d=MMIEF.diagnostics(u,0.0,r,p)
     @test all(isfinite,u)
@@ -73,7 +73,7 @@ end
     n=D-2
     # Vacuum: both choices give the Schwarzschild–Tangherlini slice exactly.
     for ans in ("marsa_choptuik", "fortran")
-        p=Config(dimension=D,rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0,kr_ansatz=ans)
+        p=test_config(dimension=D,rmax=80.0,dr=0.25,tmax=1.0,pulse_amplitude=0.0,kr_ansatz=ans)
         r,u=MMIEF.initial_data(p)
         @test maximum(abs.(u[:,IB] .- [GEO.tangherlini_fields(x,1.0,D).B for x in r])) < 1e-14
         s=GEO.tangherlini_fields(5.0,1.0,D)
@@ -86,7 +86,7 @@ end
     # slice up to the small X(r_max); (5.5) leaves a much larger offset.
     tilt=Dict{String,Float64}()
     for ans in ("marsa_choptuik", "fortran")
-        p=Config(dimension=D,rmax=80.0,dr=0.125,tmax=1.0,pulse_amplitude=0.005,kr_ansatz=ans)
+        p=test_config(dimension=D,rmax=80.0,dr=0.125,tmax=1.0,pulse_amplitude=0.005,kr_ansatz=ans)
         r,u=MMIEF.initial_data(p)
         a=u[:,IA]; Q=a.*r.*u[:,IB]
         tilt[ans]=Q[end]-a[end]^2+1

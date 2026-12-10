@@ -4,7 +4,7 @@ using MMIEF
 # A run stopped by the wall-clock limit and resumed from its checkpoint must
 # end bit-for-bit where the uninterrupted run ends.
 @testset "Checkpoint and resume ($prec)" for prec in ("Float64", "Float128")
-    p=Config(dimension=6,rmax=30.0,dr=0.5,cfl=0.2,tmax=1.0,pulse_r0=10.0,
+    p=test_config(dimension=6,rmax=30.0,dr=0.5,cfl=0.2,tmax=1.0,pulse_r0=10.0,
              pulse_amplitude=1e-4,output_dt=0.25,snapshot_dt=0.5,
              observers=[20.0],precision=prec)
     full=run_evolution(p;verbose=false)
@@ -19,5 +19,5 @@ using MMIEF
     @test rest.times[end] ≈ full.times[end]
     @test rest.signals[1][end] == full.signals[1][end]
     @test_throws ErrorException MMIEF.Evolution.read_checkpoint(path,
-        Config(dimension=6,rmax=31.0,dr=0.5,precision=prec))
+        test_config(dimension=6,rmax=31.0,dr=0.5,precision=prec))
 end

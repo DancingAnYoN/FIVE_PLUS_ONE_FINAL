@@ -2,7 +2,7 @@ using Test
 using MMIEF
 
 @testset "Outer scalar boundary projection, D = $D" for D in (4, 6)
-    p=Config(dimension=D,rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0)
+    p=test_config(dimension=D,rmax=80.0,dr=0.5,tmax=1.0,pulse_amplitude=0.0)
     r,u=initial_data(p)
     u[end,3]=0.003
     u[end,5]=-0.002
