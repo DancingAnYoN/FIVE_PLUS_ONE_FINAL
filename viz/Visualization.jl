@@ -8,7 +8,9 @@ using GLMakie
 include(joinpath(@__DIR__, "..", "scripts", "reference_values.jl"))
 include("Dashboard.jl")
 include("PulseMovie.jl")
+include("AmplitudeScan.jl")
 using .Dashboard: make_dashboard
 using .PulseMovie: make_pulse_movie
-export make_dashboard, make_pulse_movie
+using .AmplitudeScan: make_amplitude_scan
+export make_dashboard, make_pulse_movie, make_amplitude_scan
 end # module MMIEFVisualization

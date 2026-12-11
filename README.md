@@ -159,10 +159,15 @@ Runs that differ only in the pulse amplitude are compared with
 julia --project=viz scripts/render_amplitude_scan.jl results/amp0.5x results/example results/amp2x [--observer r30] [--eps 1e-4] [--out results/amplitude_scan]
 ```
 
-which fits `phi/ε = a1 + a3 ε² [+ a5 ε⁴]` at every time (a5 with four or more
-runs) and writes `amplitude_scan_<obs>.csv` and three figures: `|phi|/ε` of
-every run, the split into the linear part `a1 ε` and the cubic part `a3 ε³`
-with the reference tails, and the local slopes of both parts.
+(`MMIEFVisualization.make_amplitude_scan`, in `viz/AmplitudeScan.jl`), which
+fits `phi/ε = a1 + a3 ε² [+ a5 ε⁴]` at every time (a5 with four or more runs)
+and writes `amplitude_scan_<obs>.csv` and three figures:
+`|phi|/ε` of every run (the scaling with ε: curves that coincide are linear in
+ε, a part ∝ ε³ rises by 4 per doubling, and the ratios of consecutive runs at
+the last time are printed under the plot), the split into the linear part
+`a1 ε` and the cubic part `a3 ε³` with the reference tails, and the local
+slopes of both parts. `run_all.ps1 -ScanRuns <run folders>` adds these
+figures to the pipeline (into `results/<name>/amplitude_scan/`).
 
 A long run made with `.github/workflows/run_long.yml` comes back in pieces
 (artifacts `results-part1`, `results-part2`, ...), each holding its own time
@@ -193,7 +198,7 @@ failed plot does not stop the remaining ones.
 .\scripts\run_all.ps1 -ParamFile params\my_run.toml -SkipSetup -SkipRun   # re-analyse a saved run
 ```
 
-Other switches: `-RingdownT1`, `-RingdownT2`, `-SkipViz`, `-Julia <path>`;
+Other switches: `-RingdownT1`, `-RingdownT2`, `-ScanRuns`, `-SkipViz`, `-Julia <path>`;
 `Get-Help .\scripts\run_all.ps1 -Detailed` lists them all. If script
 execution is blocked, run `powershell -ExecutionPolicy Bypass -File scripts\run_all.ps1`.
 

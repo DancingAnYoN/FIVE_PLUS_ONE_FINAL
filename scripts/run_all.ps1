@@ -18,6 +18,8 @@
                                           (+ dashboard.mp4, scalar_pulse_absorption.mp4)
            render_observer_history.jl  -> observer_history_<obs>....png
            render_qnm_visualization.jl -> qnm_overview.png, qnm_fit_J<J>.png
+           render_amplitude_scan.jl    -> amplitude_scan/ (only with -ScanRuns): |phi|/eps of every
+                                          run, linear/cubic split, local slopes
     (<obs> = J30, r30, ...: observers at fixed areal radius J or grid coordinate r.)
 
     Steps 3, 5, 6b and 6e compare with the scalar l = 0 QNM of the dimension,
@@ -35,6 +37,10 @@
     Start of the ringdown window at J = 30 (fit_ringdown.jl --t1).
 .PARAMETER RingdownT2
     End of the ringdown window at J = 30 (fit_ringdown.jl --t2).
+.PARAMETER ScanRuns
+    Run folders of the same setup with other pulse amplitudes (e.g. the
+    params/amplitude_scan/ runs). With them, step 6f draws the amplitude-scan
+    figures of this run and those into results/<name>/amplitude_scan/.
 .PARAMETER SkipSetup
     Do not instantiate the Julia environments (they are already set up).
 .PARAMETER SkipRun
@@ -52,6 +58,8 @@
     .\scripts\run_all.ps1 -ParamFile params\T1000_r0_10_obs30.toml -TailTMin 250 -NoMovie
 .EXAMPLE
     .\scripts\run_all.ps1 -ParamFile params\example.toml -SkipSetup -SkipRun
+.EXAMPLE
+    .\scripts\run_all.ps1 -ParamFile params\T1000_r0_10_obs30_f128_rmax1060.toml -SkipRun -ScanRuns results\T1000_r0_10_obs30_f128_rmax1060_amp0.5x,results\T1000_r0_10_obs30_f128_rmax1060_amp2x
 #>
 [CmdletBinding()]
 param(
@@ -59,6 +67,7 @@ param(
     [Nullable[double]]$TailTMin = $null,
     [Nullable[double]]$RingdownT1 = $null,
     [Nullable[double]]$RingdownT2 = $null,
+    [string[]]$ScanRuns = @(),
     [switch]$SkipSetup,
     [switch]$SkipRun,
     [switch]$SkipViz,
@@ -77,6 +86,8 @@ if (-not (Test-Path $ParamFile)) {
     throw "Parameter file not found: $ParamFile"
 }
 $ParamPath = (Resolve-Path $ParamFile).Path
+# Relative to the current folder, like -ParamFile (the steps run from the repository root).
+$ScanDirs = @($ScanRuns | ForEach-Object { (Resolve-Path $_).Path })
 
 $Failed = New-Object System.Collections.Generic.List[string]
 $Timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -197,6 +208,13 @@ try {
         if ($HasQnmReference) {
             Write-Step "6e. QNM fit plots (render_qnm_visualization.jl)"
             Invoke-Julia "viz" @("scripts/render_qnm_visualization.jl", $RunDir) -Optional
+        }
+
+        if ($ScanRuns.Count -gt 0) {
+            Write-Step "6f. Amplitude scan over this run and -ScanRuns (render_amplitude_scan.jl)"
+            $scanArgs = @("scripts/render_amplitude_scan.jl", $RunDir) + $ScanDirs +
+                        @("--out", (Join-Path $RunDir "amplitude_scan"))
+            Invoke-Julia "viz" $scanArgs -Optional
         }
     }
 }

@@ -53,7 +53,7 @@ use the two more general skills for reusable derivations or algorithms.
 - Observer history: `julia --project=viz scripts/render_observer_history.jl results/example`.
 - QNM comparison: `julia --project=. scripts/check_qnm_vs_theory.jl results/example`.
 - QNM plots: `julia --project=viz scripts/render_qnm_visualization.jl results/example`.
-- Amplitude scan: `julia --project=viz scripts/render_amplitude_scan.jl results/a results/b results/c`.
+- Amplitude scan (viz/AmplitudeScan.jl): `julia --project=viz scripts/render_amplitude_scan.jl results/a results/b results/c`.
 - `.github/workflows/viz.yml` runs every analysis/plot script on short D = 6 runs (xvfb).
 - A new clone does not contain run data; generate it first. Generated outputs live
   under `results/` and should not be committed by default.
