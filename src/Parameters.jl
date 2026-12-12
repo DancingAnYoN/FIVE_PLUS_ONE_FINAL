@@ -16,7 +16,7 @@ const SECTIONS = Dict(
     "output"       => ("name", "plot"),
     "physics"      => ("dimension",),
     "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
-                       "cutoff", "cutoff_start", "cutoff_end", "kr_ansatz"),
+                       "pulse_profile", "cutoff", "cutoff_start", "cutoff_end", "kr_ansatz"),
     "grid"         => ("dr", "rmax"),
     "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
     "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
@@ -110,6 +110,8 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     cutoff isa Bool || error("$path: \"cutoff\" must be true or false")
     kr_ansatz = get(flat, "kr_ansatz", d.kr_ansatz)
     kr_ansatz isa AbstractString || error("$path: \"kr_ansatz\" must be a string")
+    pulse_profile = get(flat, "pulse_profile", d.pulse_profile)
+    pulse_profile isa AbstractString || error("$path: \"pulse_profile\" must be \"gaussian\" or \"odd\"")
     precision = get(flat, "precision", d.precision)
     precision isa AbstractString || error("$path: \"precision\" must be \"Float64\" or \"Float128\"")
     p = Config(dimension=Int(dimension), M0=M0, rmax=rmax, dr=dr,
@@ -117,6 +119,7 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                pulse_r0=len("pulse_r0", d.pulse_r0),
                pulse_sigma=len("pulse_sigma", d.pulse_sigma),
                pulse_amplitude=number(flat, "pulse_amplitude", d.pulse_amplitude, path),
+               pulse_profile=String(pulse_profile),
                cutoff_start=len("cutoff_start", d.cutoff_start),
                cutoff_end=len("cutoff_end", d.cutoff_end), cutoff=cutoff,
                kr_ansatz=String(kr_ansatz), precision=String(precision),

@@ -24,6 +24,9 @@ Base.@kwdef struct Config
     pulse_r0::Float64 = 10.0       # centre r0 of the Gaussian scalar pulse
     pulse_sigma::Float64 = 2.0     # width σ in exp[-(r - r0)²/σ²]
     pulse_amplitude::Float64 = 1e-4  # amplitude ε; 0 gives a vacuum Schwarzschild–Tangherlini run
+    # Pulse shape with q = (r - r0)/σ: "gaussian" = ε e^{-q²}; "odd" = ε q e^{-q²}
+    # (zero mean, little low-frequency content: weaker tail relative to the QNMs).
+    pulse_profile::String = "gaussian"
     cutoff_start::Float64 = 6.0    # pulse is exactly zero for r <= cutoff_start ...
     cutoff_end::Float64 = 9.0      # ... and unmodified for r >= cutoff_end
     # true: multiply the Gaussian by a C∞ cutoff χ that is 0 for r <= cutoff_start.

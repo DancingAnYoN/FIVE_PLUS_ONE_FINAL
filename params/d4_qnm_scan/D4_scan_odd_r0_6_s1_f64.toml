@@ -1,0 +1,30 @@
+# N = 4 initial-data scan for QNM visibility at r_obs = 30 M0 (Float64, dr = 0.0625).
+# Profile "odd", r0 = 6 M0, sigma = 1 M0, ingoing pulse, no cutoff.
+[output]
+name = "D4_scan_odd_r0_6_s1_f64"
+
+[physics]
+dimension = 4
+
+[initial_data]
+pulse_amplitude = 1e-4
+pulse_r0 = 6.0
+pulse_sigma = 1
+pulse_profile = "odd"
+cutoff = false
+
+[grid]
+dr = 0.0625
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+cfl = 0.125
+output_dt = 0.5
+
+[observers]
+J = []
+r = [30.0]
+
+[numerics]
+precision = "Float64"

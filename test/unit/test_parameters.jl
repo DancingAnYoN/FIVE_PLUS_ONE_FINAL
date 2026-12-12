@@ -39,6 +39,9 @@ using MMIEF
         @test read_parameters(file(""))[1].kr_ansatz == "marsa_choptuik"
         @test read_parameters(file("[initial_data]\nkr_ansatz = \"fortran\"\n"))[1].kr_ansatz == "fortran"
         @test_throws ErrorException read_parameters(file("[initial_data]\nkr_ansatz = \"vaidya\"\n"))
+        @test read_parameters(file(""))[1].pulse_profile == "gaussian"
+        @test read_parameters(file("[initial_data]\npulse_profile = \"odd\"\n"))[1].pulse_profile == "odd"
+        @test_throws ErrorException read_parameters(file("[initial_data]\npulse_profile = \"square\"\n"))
         # Spacetime dimension: 6 (the 5+1 system) by default; [physics] dimension = D.
         @test read_parameters(file(""))[1].dimension == 6
         @test read_parameters(file("[physics]\ndimension = 4\n"))[1].dimension == 4

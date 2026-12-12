@@ -30,6 +30,8 @@ function check_config(p::Config)
     !p.cutoff || rh < p.cutoff_start < p.cutoff_end < p.pulse_r0 ||
         error("Cutoff must lie between horizon and pulse")
     p.cutoff || rh < p.pulse_r0 || error("The pulse must be centred outside the horizon")
+    p.pulse_profile in ("gaussian", "odd") ||
+        error("pulse_profile must be \"gaussian\" or \"odd\", got \"$(p.pulse_profile)\"")
     p.kr_ansatz in ("marsa_choptuik", "fortran") ||
         error("kr_ansatz must be \"marsa_choptuik\" or \"fortran\", got \"$(p.kr_ansatz)\"")
     # Initial check only: observers can still leave the grid later as f grows,
