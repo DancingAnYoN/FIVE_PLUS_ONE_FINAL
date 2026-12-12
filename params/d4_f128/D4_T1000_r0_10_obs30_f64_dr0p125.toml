@@ -1,0 +1,32 @@
+# N = 4 (3+1) rerun for the paper's 4D QNM / late-time-tail section:
+# Float64 companion of the Float128 run, no pulse cutoff, field phi(t, r) at grid coordinate r_obs = 30 M0.
+# rmax = 1060: outer-boundary signals reach r = 30 only after t ≈ 1030 > tmax.
+# Convergence set: dr = 0.25, 0.125, 0.0625 (same domain, same Courant number).
+#   julia --project=. scripts/run.jl params/d4_f64/D4_T1000_r0_10_obs30_f64_dr0p125.toml
+[output]
+name = "D4_T1000_r0_10_obs30_f64_dr0p125"
+
+[physics]
+dimension = 4
+
+[initial_data]
+pulse_amplitude = 1e-4
+pulse_r0 = 10.0
+pulse_sigma = 2.0
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+cfl = 0.125
+output_dt = 0.5
+
+[observers]
+J = []
+r = [30.0]
+
+[numerics]
+precision = "Float64"
