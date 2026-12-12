@@ -26,8 +26,18 @@ jobs:
           PARAMS: ${{ inputs.params }}
           MMIEF_STREAM: "1"
         run: |
-          julia --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --project=. scripts/run.jl "$PARAMS"
+          if [[ "$PARAMS" == 3p1:* ]]; then
+            # Comparison run with the original 3+1 solver (tails_three_plus_one,
+            # branch reconstruction) on a parameter file from this repository.
+            P="${PARAMS#3p1:}"
+            git clone --depth 1 -b reconstruction https://github.com/DancingAnYoN/tails_three_plus_one /tmp/t31
+            cp "$P" /tmp/t31/run.toml
+            (cd /tmp/t31 && julia --project=. -e 'using Pkg; Pkg.instantiate()' && julia --project=. scripts/run.jl run.toml)
+            mkdir -p results && cp -r /tmp/t31/results/* results/
+          else
+            julia --project=. -e 'using Pkg; Pkg.instantiate()'
+            julia --project=. scripts/run.jl "$PARAMS"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: results
