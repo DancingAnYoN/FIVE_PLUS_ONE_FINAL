@@ -29,7 +29,6 @@ With `M0 = 1` (the default) the numbers are used as written.
 | | `pulse_amplitude` | 1e-4 | amplitude ε; 0 gives a vacuum Schwarzschild–Tangherlini run (not scaled by M0) |
 | | `pulse_r0` | 10 | pulse centre r0 |
 | | `pulse_sigma` | 2 | pulse width σ |
-| | `pulse_profile` | `"gaussian"` | `"gaussian"`: ε e^{−q²}; `"odd"`: ε q e^{−q²}, q = (r − r0)/σ (zero mean, weaker late-time tail relative to the ringdown) |
 | | `cutoff` | `false` | multiply the Gaussian by the C∞ cutoff below; keep it where the Gaussian is negligible (a warning is printed otherwise) |
 | | `cutoff_start`, `cutoff_end` | 6, 9 | with `cutoff = true`: φ ≡ 0 for r ≤ cutoff_start, unmodified for r ≥ cutoff_end |
 | | `kr_ansatz` | `"marsa_choptuik"` | initial K^r_r: `"marsa_choptuik"` = Tangherlini K^r_r through the local a (paper Eq. (5.5) in D = 4, without a mass function), `"fortran"` = `set_kr` of fortran_three_plus_one (see EQUATIONS.md) |

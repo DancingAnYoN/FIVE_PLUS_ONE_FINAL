@@ -6,8 +6,7 @@ export gaussian, scalar_rhs!
 """
 Gaussian pulse, optionally multiplied by a C-infinity cutoff; return (phi, dphi/dr).
 
-φ(r) = ε χ(r) exp[-(r - r0)²/σ²] (`pulse_profile = "gaussian"`) or
-ε χ(r) q exp(-q²), q = (r - r0)/σ (`"odd"`). With `p.cutoff = false` (default) χ = 1.
+φ(r) = ε χ(r) exp[-(r - r0)²/σ²]. With `p.cutoff = false` (default) χ = 1.
 Otherwise χ rises smoothly from 0 at `cutoff_start` to 1 at `cutoff_end`, so φ
 vanishes identically near the horizon; χ is C∞ but not analytic, so it must
 sit where the Gaussian is negligible (`warn_cutoff`).
@@ -15,14 +14,8 @@ At t = 0, f = 0 and the grid coordinate r equals the areal radius J.
 """
 function gaussian(r::Real, p::Config)
     q = (r - p.pulse_r0) / p.pulse_sigma
-    e = p.pulse_amplitude * exp(-q*q)
-    if p.pulse_profile == "odd"            # ε q e^{-q²}, zero mean
-        g = q * e
-        gp = (1 - 2*q*q)/p.pulse_sigma * e
-    else                                   # ε e^{-q²}
-        g = e
-        gp = -2*q/p.pulse_sigma * e
-    end
+    g = p.pulse_amplitude * exp(-q*q)
+    gp = -2*q/p.pulse_sigma * g
     p.cutoff || return g, gp
     if r <= p.cutoff_start
         return zero(g), zero(g)
