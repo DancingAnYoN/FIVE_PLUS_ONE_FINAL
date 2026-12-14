@@ -31,9 +31,9 @@ Each run is the paper's reference set-up unless the table says otherwise.
 | D6_T1000_obs30_f64_dr0p125_rmax560 | Float64 | 0.125 | r_max = 560 | outer-boundary check |
 | D6_T2000_obs30_f64_dr0p125 | Float64 | 0.125 | t_max = 2000, r_max = 2040 | long-time stability |
 | D6_T1000_obs30_f128_dr0p25 | Float128 | 0.25 | – | tail convergence, precision check |
-| D6_T1000_obs30_f128_dr0p125 | Float128 | 0.125 | – | tail convergence (added when the run finishes) |
+| D6_T1000_obs30_f128_dr0p125 | Float128 | 0.125 | – | tail convergence; identical bit for bit to the earlier reference run T1000_r0_10_obs30_f128_rmax1060 |
 | D6_T1000_obs30_f128_dr0p0625 | Float128 | 0.0625 | – | tail convergence (added when the run finishes) |
-| D6_T2000_obs30_f128_dr0p25 | Float128 | 0.25 | t_max = 2000, r_max = 2040 | long-time stability of the tail (added when the run finishes) |
+| D6_T2000_obs30_f128_dr0p25 | Float128 | 0.25 | t_max = 2000, r_max = 2040 | long-time stability of the tail |
 
 Parameter files: `params/d6_conv/<file stem>.toml` on branch `d6-convergence`.
 GitHub Actions run ids: `runs.tsv`.
