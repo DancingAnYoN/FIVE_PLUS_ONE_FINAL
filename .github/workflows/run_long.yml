@@ -1,7 +1,7 @@
 name: Run a parameter file (long, in pieces)
 
 # Like run_params.yml, but for runs longer than GitHub's 6 h job limit: up to
-# eight consecutive jobs of about 5.5 h each, chained through checkpoints.
+# twelve consecutive jobs of about 5.5 h each, chained through checkpoints.
 on:
   workflow_dispatch:
     inputs:
@@ -90,5 +90,45 @@ jobs:
       params: "${{ inputs.params }}"
       part: 8
       prev: 7
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part9:
+    needs: part8
+    if: ${{ needs.part8.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 9
+      prev: 8
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part10:
+    needs: part9
+    if: ${{ needs.part9.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 10
+      prev: 9
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part11:
+    needs: part10
+    if: ${{ needs.part10.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 11
+      prev: 10
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part12:
+    needs: part11
+    if: ${{ needs.part11.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 12
+      prev: 11
       resume: true
       wall_limit: ${{ fromJSON(inputs.wall_limit) }}

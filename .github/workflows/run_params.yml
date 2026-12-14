@@ -46,6 +46,6 @@ jobs:
       - name: Print each waveform
         shell: bash
         run: |
-          for f in results/*/phi_*.csv; do
+          for f in results/*/phi_*.csv results/*/diagnostics.csv; do
             echo "== $f"; cat "$f"
           done
