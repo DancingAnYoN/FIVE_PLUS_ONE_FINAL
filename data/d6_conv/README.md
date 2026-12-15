@@ -73,3 +73,18 @@ accurate enough during the ringdown).
   from t ≈ 350 on; the Float64 tail beyond that is noise. Use the Float128 files for the tail.
 - dr = 0.25 is too coarse for the tail (66% off at t = 300).
 - hamiltonian_L2 is a point average, so it also depends on r_max (compare runs with the same r_max).
+
+## Richardson extrapolation (`richardson/`)
+
+`d6_richardson_phi_r30.csv` (made by `d6_richardson.py`): best estimate of varphi(t, r = 30 M0) on t = 10, 10.5, ..., 1000.
+
+| column | meaning |
+|---|---|
+| t | coordinate time / M0 (common grid) |
+| phi_best | t ≤ 200: Richardson extrapolation of Float64 dr = 0.0625, 0.03125 with p = 4; t > 200: Float128 dr = 0.125 (not extrapolated) |
+| err_estimate | absolute error estimate of phi_best: t ≤ 200, difference of the extrapolations from (0.0625, 0.03125) and (0.125, 0.0625); t > 200, 0.31% of |phi| (largest measured error of Float128 dr = 0.125 on t = 150–200) |
+| source | which of the two above |
+| phi_f128_dr0p125 | Float128 dr = 0.125, interpolated to t |
+| phi_RE_f64_fine | Float64 extrapolation at all t (unreliable for t > 200: round-off) |
+
+Why the late tail is not extrapolated: Float128 dr = 0.25 is outside the asymptotic regime in the tail (effective order 6–8), so the p = 4 formula overcorrects. That will be done with Float128 dr = 0.0625.
