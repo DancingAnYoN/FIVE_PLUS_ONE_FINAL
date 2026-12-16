@@ -1,11 +1,13 @@
 """Richardson extrapolation of phi(t, r = 30 M0) in N = 6 from the finished runs.
     python3 -I d6_richardson.py CONV_DIR
-Uses Float64 dr = 0.125, 0.0625, 0.03125 and Float128 dr = 0.25, 0.125 (CONV_DIR/float64, float128).
+Uses Float64 dr = 0.125, 0.0625, 0.03125 and Float128 dr = 0.25, 0.125, 0.0625 (CONV_DIR/float64, float128).
 Writes CONV_DIR/richardson/: d6_richardson_phi_r30.csv, d6_richardson.json, d6_richardson_bw.pdf/png.
 
 Order p = 4 (measured: Q = 16.0 / 17.3 on the fine Float64 triple, Q = 15.0 for f).
   phi_RE(h/2) = phi_{h/2} + (phi_{h/2} - phi_h) / (2^p - 1)
-Error estimate of phi_RE: |RE(0.0625, 0.03125) - RE(0.125, 0.0625)| (difference of two extrapolations).
+t < T_SWITCH: Float64 RE(0.0625, 0.03125); error = |RE(0.0625, 0.03125) - RE(0.125, 0.0625)|.
+t >= T_SWITCH: Float128 RE(0.125, 0.0625); error = |phi_0.0625 - phi_0.125| / 7 (covers any order p >= 3;
+the measured effective order of this pair on t = 150-200 is 3.6).
 """
 import sys, os, json
 import numpy as np
@@ -36,7 +38,7 @@ def lagr(t, y, tq, n=10):
     return out
 
 
-T_SWITCH = 200.0   # Float64 extrapolation used up to here; beyond, Float64 round-off enters its error estimate
+T_SWITCH = 150.0   # Float64 extrapolation (more accurate) before; Float128 extrapolation from here on
 
 
 def main():
@@ -51,25 +53,25 @@ def main():
 
     p64 = {k: L(f"float64/D6_T1000_obs30_f64_dr{k}.csv") for k in ("0p125", "0p0625", "0p03125")}
     f64 = {k: L(f"float64/D6_T1000_obs30_f64_dr{k}.csv", 1) for k in ("0p125", "0p0625", "0p03125")}
-    q = {k: L(f"float128/D6_T1000_obs30_f128_dr{k}.csv") for k in ("0p25", "0p125")}
+    q = {k: L(f"float128/D6_T1000_obs30_f128_dr{k}.csv") for k in ("0p25", "0p125", "0p0625")}
     re_fine = p64["0p03125"] + (p64["0p03125"] - p64["0p0625"]) / 15
     re_coarse = p64["0p0625"] + (p64["0p0625"] - p64["0p125"]) / 15
     err64 = np.abs(re_fine - re_coarse)
-    re_q = q["0p125"] + (q["0p125"] - q["0p25"]) / 15        # NOT used: dr = 0.25 is not asymptotic in the tail
+    re_q = q["0p0625"] + (q["0p0625"] - q["0p125"]) / 15
+    err_q = np.abs(q["0p0625"] - q["0p125"]) / 7
 
-    early = tg <= T_SWITCH
-    best = np.where(early, re_fine, q["0p125"])
-    # late times: raw Float128 dr = 0.125; error bound = the largest relative error of that run
-    # measured against the Float64 extrapolation over [150, 250] (applied as a relative bound)
-    m = (tg >= 150) & (tg <= T_SWITCH)
-    rel_late = float(np.max(np.abs(q["0p125"][m] - re_fine[m]) / np.abs(re_fine[m])))
-    err = np.where(early, err64, rel_late * np.abs(q["0p125"]))
-    src = np.where(early, "RE_f64(0.0625,0.03125)", "f128_dr0.125")
+    early = tg < T_SWITCH
+    best = np.where(early, re_fine, re_q)
+    err = np.where(early, err64, err_q)
+    src = np.where(early, "RE_f64(0.0625,0.03125)", "RE_f128(0.125,0.0625)")
+    m = (tg >= 150) & (tg < 200)
+    e1 = np.sqrt(np.mean((q["0p125"] - re_fine)[m] ** 2)); e2 = np.sqrt(np.mean((q["0p0625"] - re_fine)[m] ** 2))
+    p_eff = float(np.log2(e1 / e2))
 
     with open(os.path.join(out, "d6_richardson_phi_r30.csv"), "w") as fh:
-        fh.write("t,phi_best,err_estimate,source,phi_f128_dr0p125,phi_RE_f64_fine\n")
+        fh.write("t,phi_best,err_estimate,source,phi_f128_dr0p0625,phi_f128_dr0p125,phi_RE_f128,phi_RE_f64_fine\n")
         for i in range(len(tg)):
-            fh.write(f"{tg[i]!r},{best[i]!r},{err[i]!r},{src[i]},{q['0p125'][i]!r},{re_fine[i]!r}\n")
+            fh.write(f"{tg[i]!r},{best[i]!r},{err[i]!r},{src[i]},{q['0p0625'][i]!r},{q['0p125'][i]!r},{re_q[i]!r},{re_fine[i]!r}\n")
 
     def rms(x, mm):
         return float(np.sqrt(np.mean(x[mm] ** 2)))
@@ -82,7 +84,9 @@ def main():
         row = dict(phi=rms(best, mm), rel_err=rms(err, mm) / rms(best, mm),
                    rel_correction_f64=rms(re_fine - p64["0p03125"], mm) / rms(re_fine, mm),
                    rel_diff_f128_0p125_vs_RE64=rms(q["0p125"] - re_fine, mm) / rms(re_fine, mm),
-                   rel_err_of_naive_RE_f128=rms(re_q - re_fine, mm) / rms(re_fine, mm))
+                   rel_diff_RE128_vs_RE64=rms(re_q - re_fine, mm) / rms(re_fine, mm),
+                   Q_f128=rms(q["0p25"] - q["0p125"], mm) / rms(q["0p125"] - q["0p0625"], mm),
+                   rel_correction_f128=rms(re_q - q["0p0625"], mm) / rms(re_q, mm))
         if a < 150:
             row["effective_order_f128_pair"] = None
         else:
@@ -92,7 +96,7 @@ def main():
     # f(t)
     fre = f64["0p03125"] + (f64["0p03125"] - f64["0p0625"]) / 15
     fre2 = f64["0p0625"] + (f64["0p0625"] - f64["0p125"]) / 15
-    summary = dict(order=4, t_switch=T_SWITCH, late_relative_error_bound=rel_late, windows=table,
+    summary = dict(order=4, t_switch=T_SWITCH, effective_order_f128_fine_pair_150_200=p_eff, windows=table,
                    f_RE_t1000=float(fre[-1]), f_RE_err_t1000=float(abs(fre[-1] - fre2[-1])))
     with open(os.path.join(out, "d6_richardson.json"), "w") as fh:
         json.dump(summary, fh, indent=1)
@@ -111,9 +115,9 @@ def main():
     k4 = (tg <= T_SWITCH) & (tg >= 12)
     a2.semilogy(tg[k4], (sm(re_fine - p64["0p03125"]) / sm(re_fine))[k4],
                 color="0.5", ls=":", label=r"correction to Float64 $\Delta r=0.03125$")
-    mm = (tg >= 100) & (tg <= T_SWITCH)
-    a2.semilogy(tg[mm], (sm(q["0p125"] - re_fine) / sm(re_fine))[mm], color="0.4", ls="--",
-                label=r"Float128 $\Delta r=0.125$ vs extrapolation")
+    mm = tg >= 100
+    a2.semilogy(tg[mm][5:-10], (sm(re_q - q["0p0625"]) / sm(re_q))[mm][5:-10], color="0.4", ls="--",
+                label=r"correction to Float128 $\Delta r=0.0625$")
     a2.axvline(T_SWITCH, color="0.7", lw=0.5)
     a2.set_ylim(1e-9, 1e-1)
     a2.set_xlim(0, 1000)

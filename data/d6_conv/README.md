@@ -32,7 +32,7 @@ Each run is the paper's reference set-up unless the table says otherwise.
 | D6_T2000_obs30_f64_dr0p125 | Float64 | 0.125 | t_max = 2000, r_max = 2040 | long-time stability |
 | D6_T1000_obs30_f128_dr0p25 | Float128 | 0.25 | – | tail convergence, precision check |
 | D6_T1000_obs30_f128_dr0p125 | Float128 | 0.125 | – | tail convergence; identical bit for bit to the earlier reference run T1000_r0_10_obs30_f128_rmax1060 |
-| D6_T1000_obs30_f128_dr0p0625 | Float128 | 0.0625 | – | tail convergence (added when the run finishes) |
+| D6_T1000_obs30_f128_dr0p0625 | Float128 | 0.0625 | – | tail convergence; finest Float128 grid (8 chained jobs, ~41 h) |
 | D6_T2000_obs30_f128_dr0p25 | Float128 | 0.25 | t_max = 2000, r_max = 2040 | long-time stability of the tail |
 
 Parameter files: `params/d6_conv/<file stem>.toml` on branch `d6-convergence`.
@@ -81,10 +81,13 @@ accurate enough during the ringdown).
 | column | meaning |
 |---|---|
 | t | coordinate time / M0 (common grid) |
-| phi_best | t ≤ 200: Richardson extrapolation of Float64 dr = 0.0625, 0.03125 with p = 4; t > 200: Float128 dr = 0.125 (not extrapolated) |
-| err_estimate | absolute error estimate of phi_best: t ≤ 200, difference of the extrapolations from (0.0625, 0.03125) and (0.125, 0.0625); t > 200, 0.31% of |phi| (largest measured error of Float128 dr = 0.125 on t = 150–200) |
+| phi_best | t < 150: Richardson extrapolation (p = 4) of Float64 dr = 0.0625, 0.03125; t ≥ 150: Richardson extrapolation (p = 4) of Float128 dr = 0.125, 0.0625 |
+| err_estimate | absolute error estimate of phi_best. t < 150: difference between the extrapolations from (0.0625, 0.03125) and (0.125, 0.0625). t ≥ 150: abs(phi_0.0625 − phi_0.125)/7, which covers any order p ≥ 3 (measured effective order 3.6) |
 | source | which of the two above |
-| phi_f128_dr0p125 | Float128 dr = 0.125, interpolated to t |
+| phi_f128_dr0p0625, phi_f128_dr0p125 | the Float128 runs, interpolated to t |
+| phi_RE_f128 | Float128 extrapolation at all t |
 | phi_RE_f64_fine | Float64 extrapolation at all t (unreliable for t > 200: round-off) |
 
-Why the late tail is not extrapolated: Float128 dr = 0.25 is outside the asymptotic regime in the tail (effective order 6–8), so the p = 4 formula overcorrects. That will be done with Float128 dr = 0.0625.
+Relative error of phi_best: ≤ 4e-6 for t < 150, ≤ 4e-4 for t = 150–400, 1e-4 at t = 600–800, 5e-5 at t = 800–1000.
+The Float128 pair (0.25, 0.125) is not used: dr = 0.25 is outside the asymptotic regime in the tail.
+`d6_richardson.json` holds the per-window numbers.
