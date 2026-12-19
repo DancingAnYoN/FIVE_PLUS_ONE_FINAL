@@ -73,7 +73,8 @@ Compare runs that differ only in the pulse amplitude ε (at least two; the
 5+1 scan uses ε = 2.5e-5 … 4e-4 in factors of 2) at one observer and save
 three figures and a CSV into `out` (default results/amplitude_scan_<observer>):
 1. |φ|/ε of every run (curves that coincide are linear in ε; a part ∝ ε³
-   rises by 4 per doubling of ε), with the ratios of consecutive runs at the end;
+   rises by 4 per doubling of ε), with grey reference power laws (t⁻⁶, t⁻¹⁰
+   in D = 6); the ratios of consecutive runs at the end are printed;
 2. the split φ/ε = a₁ + a₃ε² [+ a₅ε⁴] (per time, least squares over the runs)
    at `eps_show` (default: the middle run): linear part a₁ε and cubic part a₃ε³,
    with the reference tails of the dimension;
@@ -191,14 +192,11 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
         end
     end
     axislegend(ax, position=:lb, merge=true, patchsize=(56, 20))
-    # Scaling of the late tail between consecutive runs: φ/ε grows by (ε'/ε)²
-    # where the cubic part dominates and stays put where the linear part does.
+    # Scaling of the late tail between consecutive runs (printed at the end):
+    # φ/ε grows by (ε'/ε)² where the cubic part dominates and stays put where
+    # the linear part does.
     ratios = [Y[end, j+1]/Y[end, j] for j in 1:n-1]
     expect = [(eps[j+1]/eps[j])^2 for j in 1:n-1]
-    Label(fig[2, 1], @sprintf("At t = %g M₀, φ/ε of each run over the previous one: %s\n(a part ∝ ε³ alone: %s; a part linear in ε alone: 1, so curves that coincide are linear in ε)",
-                              t[end]/M, join([@sprintf("%.3f", r) for r in ratios], ", "),
-                              join([@sprintf("%.2f", e) for e in expect], ", ")),
-          fontsize=14, color=TXT2, tellwidth=false, justification=:left, halign=:left)
     push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig)
 
     # 2. Linear and cubic parts at eps_show, with the reference tails.
