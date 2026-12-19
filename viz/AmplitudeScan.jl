@@ -25,6 +25,21 @@ const RUN_COLORS = [RGBf(0.200, 0.133, 0.533),   # indigo  #332288
                     RGBf(0.949, 0.651, 0.000)]   # gold    #f2a600
 const RUN_STYLES = [:dot, :dashdot, :solid, :dashdotdot, :dash]
 const RUN_MARKERS = [:circle, :utriangle, :rect, :diamond, :dtriangle]
+const MK = GLMakie.Makie      # Makie's own superscript/rich (ReferenceValues exports a superscript too)
+
+# The papers are set in CM Bright (LaTeX package cmbright); CMU Bright is its
+# OpenType version (package fonts-cmu on Debian/Ubuntu, or the cm-unicode fonts).
+# Figure 1 uses it where it is installed and Makie's default font otherwise.
+function paper_fonts()
+    find(s) = (f = MK.FreeTypeAbstraction.findfont(s); f !== nothing && f.family_name == "CMU Bright" ? f : nothing)
+    reg = find("CMU Bright Roman")
+    reg === nothing && return nothing
+    pick(s) = something(find(s), reg)
+    return (; regular=reg, bold=pick("CMU Bright Bold"), italic=pick("CMU Bright Oblique"),
+            bold_italic=pick("CMU Bright BoldOblique"))
+end
+# "10⁻⁵" as rich text, so that it needs no superscript glyphs in the font.
+pow10_label(k::Integer) = MK.rich("10", MK.superscript(replace(string(k), "-" => "−")))
 
 # 4-point Lagrange interpolation of ys(ts) at x (exact at the nodes).
 function interp4(ts::Vector{Float64}, ys::Vector{Float64}, x::Float64)
@@ -149,10 +164,16 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     paths = String[]
     pos(x) = [v != 0 ? abs(v) : NaN for v in x]
 
-    # 1. |φ|/ε for every run.
-    fig = Figure(size=(1150, 760), fontsize=17)
-    ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ| / ε",
-              title="Signal divided by amplitude\n" * sub, titlealign=:left)
+    # 1. |φ|/ε for every run, in a paper style: boxed axes with inward major and
+    # minor ticks, no grid and no title, saved at 3 pixels per unit.
+    fk = paper_fonts()
+    fig = fk === nothing ? Figure(size=(1000, 720), fontsize=22) :
+                           Figure(size=(1000, 720), fontsize=22, fonts=fk)
+    ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀",
+              ylabel="|φ| / ε  at " * observer_name(runs[1].w, M),
+              xgridvisible=false, ygridvisible=false, xtickalign=1, ytickalign=1,
+              xminortickalign=1, yminortickalign=1, xminorticksvisible=true, yminorticksvisible=true,
+              xticksmirrored=true, yticksmirrored=true, spinewidth=1.2)
     k10 = findall(>=(10M), t)
     # Markers sit on the late tail, where the runs separate: five per run on a
     # log grid over the last 0.7 decades, shifted from run to run so that they
@@ -161,43 +182,56 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     for (j, r) in enumerate(runs)
         lk = look(j); lab = @sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show)
         lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=lk.color, linestyle=lk.linestyle,
-               linewidth=2.5, label=lab)
+               linewidth=3, label=lab)
         imk = unique([clamp(searchsortedfirst(t, tm0*(tm1/tm0)^((m - 1 + (j - 0.5)/n)/5)), 1, length(t))
                      for m in 1:5])
-        scatter!(ax, t[imk] ./ M, pos(Y[imk, j]); color=lk.color, marker=lk.marker, markersize=14,
+        scatter!(ax, t[imk] ./ M, pos(Y[imk, j]); color=lk.color, marker=lk.marker, markersize=16,
                  strokecolor=:white, strokewidth=1.5, label=lab)
+    end
+    # Reference power laws of tail_references(D) in grey, from EARLY_ANCHOR to
+    # 0.78 of the last time, offset so that they do not hide the data: a
+    # late-anchored one (t⁻⁶ in D = 6) 3× above the largest-ε run at the last
+    # time, labelled above the line; an early-anchored one (t⁻¹⁰) 3× below the
+    # smallest-ε run at EARLY_ANCHOR, labelled below it.
+    refgrey = RGBf(0.55, 0.55, 0.55)
+    reflow = Inf
+    if 0.78*t[end] > 1.5*EARLY_ANCHOR*M
+        ta0, ta1 = EARLY_ANCHOR*M, 0.78*t[end]
+        tr = exp.(range(log(ta0), log(ta1), length=60))
+        for (k, rf) in enumerate(tail_references(D))
+            islate = rf.anchor === :late
+            ia, jr, fac = islate ? (length(t), n, 3.0) :
+                                 (clamp(searchsortedfirst(t, ta0), 1, length(t)), 1, 1/3)
+            Y[ia, jr] == 0 && continue
+            amp = fac*abs(Y[ia, jr])*t[ia]^rf.p
+            lines!(ax, tr ./ M, amp .* tr.^(-rf.p); color=refgrey, linewidth=1.8,
+                   label=k == 1 ? "reference power laws" : nothing)
+            reflow = min(reflow, amp*ta1^(-rf.p))
+            tx = ta0*(ta1/ta0)^(islate ? 0.6 : 0.35)
+            text!(ax, tx/M, amp*tx^(-rf.p)*(islate ? 2.2 : 1/3);
+                  text=MK.rich("t", MK.superscript("−" * string(Int(rf.p)))),
+                  align=(:center, islate ? :bottom : :top), color=TXT2, fontsize=24)
+        end
     end
     wins = [log_plot_window(t[k10], Y[k10, j]) for j in 1:n if any(!iszero, Y[k10, j])]
     if !isempty(wins)
-        tl = minimum(w[1] for w in wins)/M
-        xlims!(ax, tl, 1.2*t[end]/M); ax.xticks = log_ticks(tl, 1.2*t[end]/M)
-        ylims!(ax, minimum(w[2] for w in wins), nothing)
+        tl = minimum(w[1] for w in wins)/M; th = t[end]/M
+        ylo = min(minimum(w[2] for w in wins), reflow/3)
+        yhi = 8*maximum(abs, filter(isfinite, Y[k10, :]))
+        xlims!(ax, tl, th); ax.xticks = log_ticks(tl, th)
+        yv = decade_ticks(ylo, yhi; maxticks=8)[1]
+        ylims!(ax, ylo, yhi); ax.yticks = (yv, [pow10_label(round(Int, log10(v))) for v in yv])
+        ax.xminorticks = [m*10.0^d for d in floor(Int, log10(tl)):ceil(Int, log10(th)) for m in 2:9
+                          if tl <= m*10.0^d <= th]
+        ax.yminorticks = [10.0^d for d in floor(Int, log10(ylo)):ceil(Int, log10(yhi))]
     end
-    # Reference power laws of tail_references(D) in grey, from EARLY_ANCHOR to the end,
-    # offset so that they do not hide the data: a late-anchored one (t⁻⁶ in D = 6)
-    # 3× above the largest-ε run at the last time, an early-anchored one (t⁻¹⁰)
-    # 3× below the smallest-ε run at EARLY_ANCHOR.
-    refgrey = RGBf(0.55, 0.55, 0.55)
-    if t[end] > 1.5*EARLY_ANCHOR*M
-        tr = exp.(range(log(EARLY_ANCHOR*M), log(t[end]), length=60))
-        for (k, rf) in enumerate(tail_references(D))
-            ia, jr, fac = rf.anchor === :late ? (length(t), n, 3.0) :
-                          (clamp(searchsortedfirst(t, EARLY_ANCHOR*M), 1, length(t)), 1, 1/3)
-            Y[ia, jr] == 0 && continue
-            amp = fac*abs(Y[ia, jr])*t[ia]^rf.p
-            lines!(ax, tr ./ M, amp .* tr.^(-rf.p); color=refgrey, linewidth=1.6,
-                   label=k == 1 ? "reference power laws" : nothing)
-            text!(ax, 1.03*t[end]/M, amp*t[end]^(-rf.p); text="t" * ReferenceValues.superscript(-Int(rf.p)),   # Makie exports a superscript too
-                  align=(:left, :center), color=TXT2, fontsize=17)
-        end
-    end
-    axislegend(ax, position=:lb, merge=true, patchsize=(56, 20))
+    axislegend(ax, position=:rt, merge=true, patchsize=(56, 20), framevisible=false)
     # Scaling of the late tail between consecutive runs (printed at the end):
     # φ/ε grows by (ε'/ε)² where the cubic part dominates and stays put where
     # the linear part does.
     ratios = [Y[end, j+1]/Y[end, j] for j in 1:n-1]
     expect = [(eps[j+1]/eps[j])^2 for j in 1:n-1]
-    push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig)
+    push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig; px_per_unit=3)
 
     # 2. Linear and cubic parts at eps_show, with the reference tails.
     fig = Figure(size=(1150, 760), fontsize=17)
