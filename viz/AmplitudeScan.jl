@@ -169,8 +169,26 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     wins = [log_plot_window(t[k10], Y[k10, j]) for j in 1:n if any(!iszero, Y[k10, j])]
     if !isempty(wins)
         tl = minimum(w[1] for w in wins)/M
-        xlims!(ax, tl, 1.05*t[end]/M); ax.xticks = log_ticks(tl, 1.05*t[end]/M)
+        xlims!(ax, tl, 1.2*t[end]/M); ax.xticks = log_ticks(tl, 1.2*t[end]/M)
         ylims!(ax, minimum(w[2] for w in wins), nothing)
+    end
+    # Reference power laws of tail_references(D) in grey, from EARLY_ANCHOR to the end,
+    # offset so that they do not hide the data: a late-anchored one (t⁻⁶ in D = 6)
+    # 3× above the largest-ε run at the last time, an early-anchored one (t⁻¹⁰)
+    # 3× below the smallest-ε run at EARLY_ANCHOR.
+    refgrey = RGBf(0.55, 0.55, 0.55)
+    if t[end] > 1.5*EARLY_ANCHOR*M
+        tr = exp.(range(log(EARLY_ANCHOR*M), log(t[end]), length=60))
+        for (k, rf) in enumerate(tail_references(D))
+            ia, jr, fac = rf.anchor === :late ? (length(t), n, 3.0) :
+                          (clamp(searchsortedfirst(t, EARLY_ANCHOR*M), 1, length(t)), 1, 1/3)
+            Y[ia, jr] == 0 && continue
+            amp = fac*abs(Y[ia, jr])*t[ia]^rf.p
+            lines!(ax, tr ./ M, amp .* tr.^(-rf.p); color=refgrey, linewidth=1.6,
+                   label=k == 1 ? "reference power laws" : nothing)
+            text!(ax, 1.03*t[end]/M, amp*t[end]^(-rf.p); text="t" * superscript(-Int(rf.p)),
+                  align=(:left, :center), color=TXT2, fontsize=17)
+        end
     end
     axislegend(ax, position=:lb, merge=true, patchsize=(56, 20))
     # Scaling of the late tail between consecutive runs: φ/ε grows by (ε'/ε)²
@@ -178,7 +196,7 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     ratios = [Y[end, j+1]/Y[end, j] for j in 1:n-1]
     expect = [(eps[j+1]/eps[j])^2 for j in 1:n-1]
     Label(fig[2, 1], @sprintf("At t = %g M₀, φ/ε of each run over the previous one: %s\n(a part ∝ ε³ alone: %s; a part linear in ε alone: 1, so curves that coincide are linear in ε)",
-                              t[end]/M, join([@sprintf("%.2f", r) for r in ratios], ", "),
+                              t[end]/M, join([@sprintf("%.3f", r) for r in ratios], ", "),
                               join([@sprintf("%.2f", e) for e in expect], ", ")),
           fontsize=14, color=TXT2, tellwidth=false, justification=:left, halign=:left)
     push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig)
