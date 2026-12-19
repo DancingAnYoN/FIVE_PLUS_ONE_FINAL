@@ -167,8 +167,9 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     # 1. |φ|/ε for every run, in a paper style: boxed axes with inward major and
     # minor ticks, no grid and no title, saved at 3 pixels per unit.
     fk = paper_fonts()
-    fig = fk === nothing ? Figure(size=(1000, 720), fontsize=22) :
-                           Figure(size=(1000, 720), fontsize=22, fonts=fk)
+    # Extra right padding: the last x tick label sits on the right edge of the axes.
+    fig = fk === nothing ? Figure(size=(1000, 720), fontsize=22, figure_padding=(16, 40, 16, 16)) :
+                           Figure(size=(1000, 720), fontsize=22, figure_padding=(16, 40, 16, 16), fonts=fk)
     ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀",
               ylabel="|φ| / ε  at " * observer_name(runs[1].w, M),
               xgridvisible=false, ygridvisible=false, xtickalign=1, ytickalign=1,
