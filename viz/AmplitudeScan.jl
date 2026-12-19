@@ -186,7 +186,7 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
             amp = fac*abs(Y[ia, jr])*t[ia]^rf.p
             lines!(ax, tr ./ M, amp .* tr.^(-rf.p); color=refgrey, linewidth=1.6,
                    label=k == 1 ? "reference power laws" : nothing)
-            text!(ax, 1.03*t[end]/M, amp*t[end]^(-rf.p); text="t" * superscript(-Int(rf.p)),
+            text!(ax, 1.03*t[end]/M, amp*t[end]^(-rf.p); text="t" * ReferenceValues.superscript(-Int(rf.p)),   # Makie exports a superscript too
                   align=(:left, :center), color=TXT2, fontsize=17)
         end
     end
