@@ -15,6 +15,16 @@ export make_amplitude_scan
 
 const SLOPE_HALFWIDTH = 50.0      # half-width of the local-slope windows, in M0
 const TXT2 = RGBf(0.4, 0.4, 0.4)
+# One look per run of figure 1, smallest amplitude first. The colours get
+# lighter down the list (CIE L* 22, 38, 52, 67, 74) and every run has its own
+# dash pattern and marker, so the curves stay apart in greyscale print too.
+const RUN_COLORS = [RGBf(0.200, 0.133, 0.533),   # indigo  #332288
+                    RGBf(0.698, 0.094, 0.169),   # crimson #b2182b
+                    RGBf(0.145, 0.490, 0.878),   # blue    #257de0
+                    RGBf(0.000, 0.722, 0.580),   # aqua    #00b894
+                    RGBf(0.949, 0.651, 0.000)]   # gold    #f2a600
+const RUN_STYLES = [:dot, :dashdot, :solid, :dashdotdot, :dash]
+const RUN_MARKERS = [:circle, :utriangle, :rect, :diamond, :dtriangle]
 
 # 4-point Lagrange interpolation of ys(ts) at x (exact at the nodes).
 function interp4(ts::Vector{Float64}, ys::Vector{Float64}, x::Float64)
@@ -128,9 +138,9 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     end
 
     GLMakie.activate!()
-    # Light to dark blue with growing amplitude.
-    c1, c2 = (0.518, 0.725, 0.953), (0.059, 0.290, 0.588)
-    cols = [RGBf((c1 .+ (c2 .- c1) .* ((k - 1)/max(n - 1, 1)))...) for k in 1:n]
+    n > length(RUN_COLORS) && @warn "More than $(length(RUN_COLORS)) runs: line looks repeat in figure 1"
+    look(j) = (color=RUN_COLORS[mod1(j, end)], linestyle=RUN_STYLES[mod1(j, end)],
+               marker=RUN_MARKERS[mod1(j, end)])
     blue = RGBf(0.145, 0.49, 0.878); orange = RGBf(0.957, 0.447, 0.188); light = RGBf(0.518, 0.725, 0.953)
     sub = @sprintf("D = %d · observer %s · %s · %d runs, ε = %s", D, observer_name(runs[1].w, M),
                    run_config_value(runs[1].dir, "precision", "Float64"), n,
@@ -143,9 +153,18 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ| / ε",
               title="Signal divided by amplitude\n" * sub, titlealign=:left)
     k10 = findall(>=(10M), t)
+    # Markers sit on the late tail, where the runs separate: five per run on a
+    # log grid over the last 0.7 decades, shifted from run to run so that they
+    # do not cover each other where the curves still coincide.
+    tm0, tm1 = 0.2*t[end], t[end]
     for (j, r) in enumerate(runs)
-        lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=cols[j], linewidth=2,
-               label=@sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show))
+        lk = look(j); lab = @sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show)
+        lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=lk.color, linestyle=lk.linestyle,
+               linewidth=2.5, label=lab)
+        imk = unique([clamp(searchsortedfirst(t, tm0*(tm1/tm0)^((m - 1 + (j - 0.5)/n)/5)), 1, length(t))
+                     for m in 1:5])
+        scatter!(ax, t[imk] ./ M, pos(Y[imk, j]); color=lk.color, marker=lk.marker, markersize=14,
+                 strokecolor=:white, strokewidth=1.5, label=lab)
     end
     wins = [log_plot_window(t[k10], Y[k10, j]) for j in 1:n if any(!iszero, Y[k10, j])]
     if !isempty(wins)
@@ -153,7 +172,7 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
         xlims!(ax, tl, 1.05*t[end]/M); ax.xticks = log_ticks(tl, 1.05*t[end]/M)
         ylims!(ax, minimum(w[2] for w in wins), nothing)
     end
-    axislegend(ax, position=:lb)
+    axislegend(ax, position=:lb, merge=true, patchsize=(56, 20))
     # Scaling of the late tail between consecutive runs: φ/ε grows by (ε'/ε)²
     # where the cubic part dominates and stays put where the linear part does.
     ratios = [Y[end, j+1]/Y[end, j] for j in 1:n-1]
