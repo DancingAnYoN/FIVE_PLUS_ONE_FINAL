@@ -1,0 +1,29 @@
+# 3+1 (D = 4) counterpart of params/T1000_r0_10_obs30_f128_rmax1060.toml for the paper figures:
+# pulse at r0 = 10 M0, amplitude 2.5e-5 (0.25 x), field recorded at J = 30 M0 and r = 30 M0,
+# dr = 0.125, rmax = 1060 (no outer-boundary signal reaches r = 30 before t = 1000).
+# Float64: the D = 4 tail (~t^-3) stays many decades above round-off up to t = 1000.
+#   julia --project=. scripts/run.jl params/d4/D4_T1000_r0_10_obs30_rmax1060_amp0.25x.toml
+[output]
+name = "D4_T1000_r0_10_obs30_rmax1060_amp0.25x"
+
+[physics]
+dimension = 4
+
+[initial_data]
+pulse_r0 = 10.0
+pulse_amplitude = 2.5e-05
+cutoff = false
+
+[grid]
+dr = 0.125
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+precision = "Float64"
