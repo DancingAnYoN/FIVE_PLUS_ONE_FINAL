@@ -340,7 +340,13 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
             beta=(fd+q)/den
             vmax=max(vmax,abs(1-2*beta),abs(beta))
         end
-        dt=cfl_dt(T(p.dr),T(p.cfl),vmax,T(p.tmax)-t)
+        if p.fixed_dt
+            # Constant step cfl*dr; stop if the largest speed makes it unsafe.
+            vmax*p.cfl <= 0.5 || error("fixed_dt: cfl*vmax = $(vmax*p.cfl) > 0.5 at t = $t")
+            dt=cfl_dt(T(p.dr),T(p.cfl),one(T),T(p.tmax)-t)
+        else
+            dt=cfl_dt(T(p.dr),T(p.cfl),vmax,T(p.tmax)-t)
+        end
         f,preproj=rk4_step!(u,f,dt,rk;rhs! = eval_rhs!,
                             project! = project!, preprojection=prior_residual)
         t+=dt; step+=1

@@ -39,6 +39,9 @@ Base.@kwdef struct Config
     # Output files are always written in Float64.
     precision::String = "Float128"
     output_dt::Float64 = 0.5       # cadence of diagnostics and observer samples
+    # true: constant time step dt = cfl*dr (no rescaling by the largest coordinate
+    # speed); used to test whether the adaptive step affects convergence.
+    fixed_dt::Bool = false
     snapshot_dt::Float64 = 4.0     # cadence of radial profile snapshots (= "auto" for tmax = 1000)
     profile_stride::Int = 9        # snapshots keep every profile_stride-th grid point (= "auto" for N = 8465)
     observers::Vector{Float64} = [30.0]  # fixed areal radii J_obs (absolute values)
