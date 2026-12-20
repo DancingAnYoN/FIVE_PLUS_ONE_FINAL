@@ -216,6 +216,28 @@ function stream_sample(io::IO,data)
     flush(io)
 end
 
+# Radial profile at time t for spatial convergence tests: "PROFILE t f", then one
+# "PR r,a,alpha,beta,A,B,Phi,Pi,phi" line per grid point spaced p.profile_dr up to
+# p.profile_rmax. A from the momentum constraint, beta as in rhs!, alpha = a(1-beta).
+function stream_profile(io::IO,t,u::AbstractMatrix{T},f,r,p::Config) where {T}
+    n=length(r)
+    stride=round(Int,p.profile_dr/p.dr)
+    abs(stride*p.dr-p.profile_dr) < 1e-12 || error("profile_dr must be a multiple of dr")
+    dB=split_dB!(zeros(T,n),zeros(T,n),u[:,IB],r,f,p)
+    J=r .+ f
+    A=reconstruct_A!(zeros(T,n),u,J,dB,nsph(p))
+    fd=fdot_horizon(u,f,p)
+    println(io,"PROFILE ",@sprintf("%.17e %.17e",Float64(t),Float64(f)))
+    for i in 1:stride:n
+        r[i] <= p.profile_rmax+1e-12 || break
+        q=u[i,IA]*J[i]*u[i,IB]
+        beta=(fd+q)/(1+q)
+        vals=(r[i],u[i,IA],u[i,IA]*(1-beta),beta,A[i],u[i,IB],u[i,IPHI],u[i,IPI],u[i,IFIELD])
+        println(io,"PR ",join((@sprintf("%.17e",Float64(v)) for v in vals),","))
+    end
+    flush(io)
+end
+
 # Checkpoints: the exact bits of t, f and u in the evolution's float type, as
 # hex, so a resumed run continues bit-for-bit (the RK4 step keeps no state
 # between steps, and the vacuum balance is recomputed identically).
@@ -328,6 +350,10 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
     next_sample=next_output_time(t0,p.output_dt)
     next_frame=next_output_time(t0,p.snapshot_dt)
     next_report=next_output_time(t0,25*p.M0)
+    next_profile = p.profile_dt > 0 ? next_output_time(t0,p.profile_dt) : Inf
+    if p.profile_dt > 0 && stream !== nothing && resume === nothing
+        stream_profile(stream,t,u,f,r,p)
+    end
     while t < p.tmax-1e-12
         # Time step from the largest coordinate speed: scalar speeds -1 and
         # 1-2β, plus the shift β that advects B.
@@ -363,6 +389,10 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
             store_sample!(data,t,u,f,preproj;r=r)
             stream === nothing || stream_sample(stream,data)
             next_sample+=p.output_dt
+        end
+        if t+1e-10>=next_profile
+            stream === nothing || stream_profile(stream,t,u,f,r,p)
+            next_profile+=p.profile_dt
         end
         if t+1e-10>=next_frame || t>=p.tmax-1e-12
             store_frame!(data,t,u,f)

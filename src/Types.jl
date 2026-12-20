@@ -42,6 +42,11 @@ Base.@kwdef struct Config
     # true: constant time step dt = cfl*dr (no rescaling by the largest coordinate
     # speed); used to test whether the adaptive step affects convergence.
     fixed_dt::Bool = false
+    # Radial profiles for spatial convergence tests (streamed as PROFILE/PR lines):
+    # every profile_dt (0 = off), at grid points spaced profile_dr, for r <= profile_rmax.
+    profile_dt::Float64 = 0.0
+    profile_dr::Float64 = 0.25
+    profile_rmax::Float64 = 102.0
     snapshot_dt::Float64 = 4.0     # cadence of radial profile snapshots (= "auto" for tmax = 1000)
     profile_stride::Int = 9        # snapshots keep every profile_stride-th grid point (= "auto" for N = 8465)
     observers::Vector{Float64} = [30.0]  # fixed areal radii J_obs (absolute values)

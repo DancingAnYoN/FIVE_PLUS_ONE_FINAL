@@ -18,8 +18,8 @@ const SECTIONS = Dict(
     "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
                        "cutoff", "cutoff_start", "cutoff_end", "kr_ansatz"),
     "grid"         => ("dr", "rmax"),
-    "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt", "fixed_dt"),
-    "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
+    "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt", "fixed_dt", "profile_dt"),
+    "observers"    => ("J", "r", "profile_dr", "profile_rmax"),              # Config fields `observers`, `observers_r`
     "numerics"     => ("ko_strength", "profile_stride", "precision"),
 )
 
@@ -124,6 +124,8 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                kr_ansatz=String(kr_ansatz), precision=String(precision),
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
                output_dt=len("output_dt", d.output_dt), fixed_dt=fixed_dt,
+               profile_dt=len("profile_dt", d.profile_dt), profile_dr=len("profile_dr", d.profile_dr),
+               profile_rmax=len("profile_rmax", d.profile_rmax),
                snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),
                observers=observers, observers_r=observers_r)
     check_config(p)
