@@ -1,0 +1,33 @@
+# N = 6 (5+1) convergence / stability set for the paper: same physics as the
+# reference run params/T1000_r0_10_obs30_f128_rmax1060.toml (Gaussian pulse,
+# amplitude 1e-4, r0 = 10, sigma = 2, no cutoff), phi(t, r) at grid coordinate r = 30 M0.
+# Convergence: dr = 0.25, 0.125, 0.0625 (0.03125 in Float64) at fixed Courant number.
+#   julia --project=. scripts/run.jl params/d6_conv/D6_T1000_obs30_f64_dr0p03125_ko0.toml
+[output]
+name = "D6_T1000_obs30_f64_dr0p03125_ko0"
+
+[physics]
+dimension = 6
+
+[initial_data]
+pulse_amplitude = 1e-4
+pulse_r0 = 10.0
+pulse_sigma = 2.0
+cutoff = false
+
+[grid]
+dr = 0.03125
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+cfl = 0.125
+output_dt = 0.5
+
+[observers]
+J = []
+r = [30.0]
+
+[numerics]
+precision = "Float64"
+ko_strength = 0.0

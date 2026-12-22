@@ -18,8 +18,8 @@ const SECTIONS = Dict(
     "initial_data" => ("M0", "pulse_amplitude", "pulse_r0", "pulse_sigma",
                        "cutoff", "cutoff_start", "cutoff_end", "kr_ansatz"),
     "grid"         => ("dr", "rmax"),
-    "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt"),
-    "observers"    => ("J", "r"),              # Config fields `observers`, `observers_r`
+    "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt", "fixed_dt", "profile_dt"),
+    "observers"    => ("J", "r", "profile_dr", "profile_rmax"),              # Config fields `observers`, `observers_r`
     "numerics"     => ("ko_strength", "profile_stride", "precision"),
 )
 
@@ -110,6 +110,8 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
     cutoff isa Bool || error("$path: \"cutoff\" must be true or false")
     kr_ansatz = get(flat, "kr_ansatz", d.kr_ansatz)
     kr_ansatz isa AbstractString || error("$path: \"kr_ansatz\" must be a string")
+    fixed_dt = get(flat, "fixed_dt", d.fixed_dt)
+    fixed_dt isa Bool || error("$path: \"fixed_dt\" must be true or false")
     precision = get(flat, "precision", d.precision)
     precision isa AbstractString || error("$path: \"precision\" must be \"Float64\" or \"Float128\"")
     p = Config(dimension=Int(dimension), M0=M0, rmax=rmax, dr=dr,
@@ -121,7 +123,9 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                cutoff_end=len("cutoff_end", d.cutoff_end), cutoff=cutoff,
                kr_ansatz=String(kr_ansatz), precision=String(precision),
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
-               output_dt=len("output_dt", d.output_dt),
+               output_dt=len("output_dt", d.output_dt), fixed_dt=fixed_dt,
+               profile_dt=len("profile_dt", d.profile_dt), profile_dr=len("profile_dr", d.profile_dr),
+               profile_rmax=len("profile_rmax", d.profile_rmax),
                snapshot_dt=snapshot_dt, profile_stride=Int(profile_stride),
                observers=observers, observers_r=observers_r)
     check_config(p)

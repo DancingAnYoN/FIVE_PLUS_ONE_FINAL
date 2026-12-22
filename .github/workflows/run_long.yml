@@ -1,7 +1,7 @@
 name: Run a parameter file (long, in pieces)
 
 # Like run_params.yml, but for runs longer than GitHub's 6 h job limit: up to
-# four consecutive jobs of about 5.5 h each, chained through checkpoints.
+# twenty-two consecutive jobs of about 5.5 h each, chained through checkpoints.
 on:
   workflow_dispatch:
     inputs:
@@ -50,5 +50,185 @@ jobs:
       params: "${{ inputs.params }}"
       part: 4
       prev: 3
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part5:
+    needs: part4
+    if: ${{ needs.part4.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 5
+      prev: 4
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part6:
+    needs: part5
+    if: ${{ needs.part5.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 6
+      prev: 5
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part7:
+    needs: part6
+    if: ${{ needs.part6.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 7
+      prev: 6
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part8:
+    needs: part7
+    if: ${{ needs.part7.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 8
+      prev: 7
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part9:
+    needs: part8
+    if: ${{ needs.part8.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 9
+      prev: 8
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part10:
+    needs: part9
+    if: ${{ needs.part9.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 10
+      prev: 9
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part11:
+    needs: part10
+    if: ${{ needs.part10.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 11
+      prev: 10
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part12:
+    needs: part11
+    if: ${{ needs.part11.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 12
+      prev: 11
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part13:
+    needs: part12
+    if: ${{ needs.part12.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 13
+      prev: 12
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part14:
+    needs: part13
+    if: ${{ needs.part13.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 14
+      prev: 13
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part15:
+    needs: part14
+    if: ${{ needs.part14.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 15
+      prev: 14
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part16:
+    needs: part15
+    if: ${{ needs.part15.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 16
+      prev: 15
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part17:
+    needs: part16
+    if: ${{ needs.part16.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 17
+      prev: 16
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part18:
+    needs: part17
+    if: ${{ needs.part17.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 18
+      prev: 17
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part19:
+    needs: part18
+    if: ${{ needs.part18.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 19
+      prev: 18
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part20:
+    needs: part19
+    if: ${{ needs.part19.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 20
+      prev: 19
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part21:
+    needs: part20
+    if: ${{ needs.part20.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 21
+      prev: 20
+      resume: true
+      wall_limit: ${{ fromJSON(inputs.wall_limit) }}
+  part22:
+    needs: part21
+    if: ${{ needs.part21.outputs.done != 'true' }}
+    uses: ./.github/workflows/run_part.yml
+    with:
+      params: "${{ inputs.params }}"
+      part: 22
+      prev: 21
       resume: true
       wall_limit: ${{ fromJSON(inputs.wall_limit) }}

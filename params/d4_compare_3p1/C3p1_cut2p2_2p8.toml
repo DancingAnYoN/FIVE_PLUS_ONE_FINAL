@@ -1,0 +1,29 @@
+# N = 4 comparison with the original 3+1 solver (tails_three_plus_one, branch reconstruction).
+# Run with the 3+1 code: cutoff moved to 2.2-2.8 M0, as close as it allows to no cutoff.
+[output]
+name = "C3p1_cut2p2_2p8"
+
+
+[initial_data]
+pulse_amplitude = 1e-4
+pulse_r0 = 10.0
+pulse_sigma = 2.0
+
+cutoff_start = 2.2
+cutoff_end = 2.8
+
+[grid]
+dr = 0.0625
+rmax = 1060.0
+
+[time]
+tmax = 1000.0
+cfl = 0.125
+output_dt = 0.5
+
+[observers]
+J = [30.0]
+r = [30.0]
+
+[numerics]
+check_mass_budget = true
