@@ -43,6 +43,31 @@ end
     @test GEO.schwarzschild_fields(7.0,1.0) == GEO.tangherlini_fields(7.0,1.0,4)
 end
 
+@testset "Stored Tangherlini background, D = $D, $T" for D in (4, 6),
+        T in (Float64, MMIEF.Grid.float_type(test_config(precision="Float128")))
+    # Bit-for-bit equal to the separate functions.
+    for J in T.((2.0, 2.7, 9.1, 555.3))
+        b=GEO.tangherlini_background(J,1.0,D); s=GEO.tangherlini_fields(J,1.0,D)
+        @test b.a == s.a && b.B == s.B
+        @test b.ap == GEO.tangherlini_aprime(J,1.0,D)
+        @test b.Bp == GEO.tangherlini_Bprime(J,1.0,D)
+    end
+    # The RHS that reuses ∂_r B of the projection equals one that computes it.
+    p=test_config(dimension=D,rmax=30.0,dr=0.25,pulse_r0=5.0,pulse_amplitude=1e-3,
+                  observers=[10.0],precision=string(nameof(T)))
+    r,u=MMIEF.initial_data(p)
+    f=T(1)/7
+    u[1,IPI]=u[1,IPHI]=T(1)/1000
+    EV=MMIEF.Evolution
+    w=EV.Workspace(r)
+    EV.set_vacuum_balance!(p,w)
+    EV.project_constraints!(u,f,p,r,w.constraints)
+    d1=similar(u); d2=similar(u)
+    @test EV.rhs!(d1,u,f,p,w;reuse_dB=true) == EV.rhs!(d2,u,f,p,w)
+    @test d1 == d2
+    @test_throws ErrorException EV.rhs!(d1,u,2f,p,w;reuse_dB=true)
+end
+
 @testset "Outgoing null delay, D = $D" for D in (4, 5, 6)
     # Compare the closed form with a direct quadrature of (1+h)/(1-h), h = (2M/J)^(D-3).
     M=1.0; J1=6.0; J2=40.0; N=200_000

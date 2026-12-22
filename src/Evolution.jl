@@ -14,7 +14,7 @@ using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Grid: radial_grid, float_type
 using ..FiniteDifferences: deriv4!, ko6!
 using ..Geometry: tangherlini_fields, fdot_horizon, nsph
-using ..Constraints: integrate_a!, reconstruct_A!, split_dB!
+using ..Constraints: ConstraintWorkspace, update_dB!, integrate_a!, reconstruct_A!
 using ..ScalarField: scalar_rhs!
 using ..EinsteinEquations: B_rhs!
 using ..InitialData: initial_data
@@ -34,7 +34,6 @@ mutable struct Workspace{T<:AbstractFloat}
     J::Vector{T}          # areal radius r + f
     A::Vector{T}          # K^r_r from the momentum constraint
     beta::Vector{T}       # shift β
-    dB::Vector{T}         # ∂_r B (split: analytic Tangherlini part + FD remainder)
     dPhi::Vector{T}       # ∂_r Φ
     dBeta::Vector{T}      # ∂_r β
     dFFlux::Vector{T}     # ∂_r[βΦ + (1-β)Π]
@@ -42,12 +41,12 @@ mutable struct Workspace{T<:AbstractFloat}
     fFlux::Vector{T}      # βΦ + (1-β)Π  (= ∂_t φ)
     pFlux::Vector{T}      # Jⁿ(βΠ + (1-β)Φ)
     vacuum_B_rhs::Vector{T}  # discrete Tangherlini ∂_t B (well-balancing)
-    tmp::Vector{T}        # scratch
+    constraints::ConstraintWorkspace{T}  # Tangherlini background and split ∂_r B
 end
 
 function Workspace(r::Vector{T}) where {T<:AbstractFloat}
-    arrays = [zeros(T,length(r)) for _ in 1:12]
-    return Workspace{T}(r, arrays...)
+    arrays = [zeros(T,length(r)) for _ in 1:10]
+    return Workspace{T}(r, arrays..., ConstraintWorkspace{T}(length(r)))
 end
 
 """Solve the Hamiltonian and momentum constraints at a time slice/RK4 stage.
@@ -60,10 +59,11 @@ characteristic is iterated with the constraint solve to remove the local
 boundary inconsistency present in a single pass.
 
 This operation changes `a` and the *outermost* `Pi`, but does not change
-`B`, `Phi`, `phi`, or the horizon shift `f`.
+`B`, `Phi`, `phi`, or the horizon shift `f`. It fills `c` with the background
+and ∂_r B of this (B, f), which `rhs!` can then reuse.
 """
-function project_constraints!(u::AbstractMatrix{T}, f::Real,
-                              p::Config, r::AbstractVector) where {T<:AbstractFloat}
+function project_constraints!(u::AbstractMatrix{T}, f::Real, p::Config, r::AbstractVector,
+                              c::ConstraintWorkspace{T}=ConstraintWorkspace{T}(length(r))) where {T<:AbstractFloat}
     J_h = r[1] + f
     (isfinite(J_h) && J_h > 0 && u[1,IB] > 0) ||
         error("Invalid horizon: J_h must be positive and B_h must be positive")
@@ -77,11 +77,11 @@ function project_constraints!(u::AbstractMatrix{T}, f::Real,
     # Alternate them until the outer values stop changing. Only a on the last
     # two rows depends on the outer Π, so the sweep up to row n-2 is done once
     # and each iteration redoes the last two intervals from the stored a.
-    dB = split_dB!(zeros(T,n), zeros(T,n), u[:,IB], r, f, p)   # B is not changed by the projection
+    update_dB!(c, u, f, p, r)               # B is not changed by the projection
     u[1,IA] = 1/(J_h*u[1,IB])               # horizon: aJB = 1
-    integrate_a!(u, f, p, r, dB, 1, n-2)
+    integrate_a!(u, f, p, r, c, 1, n-2)
     for _ in 1:40
-        integrate_a!(u, f, p, r, dB, n-2, n)
+        integrate_a!(u, f, p, r, c, n-2, n)
         outer_projection!(u, f, p, r)
         a = u[end,IA]
         pi = u[end,IPI]
@@ -89,7 +89,7 @@ function project_constraints!(u::AbstractMatrix{T}, f::Real,
            abs(a-last_a) <= tol*max(one(T),abs(a)) &&
            abs(pi-last_pi) <= tol*max(one(T),abs(pi))
             # The next Hamiltonian pass changes only floating point noise.
-            integrate_a!(u, f, p, r, dB, n-2, n)
+            integrate_a!(u, f, p, r, c, n-2, n)
             converged = true
             break
         end
@@ -110,9 +110,14 @@ momentum constraint, not evolved. `f` uses horizon locking.
 
 The subtracted stationary Schwarzschild–Tangherlini B residual is a discrete
 well-balancing correction, *not* an additional field equation.
+
+`reuse_dB = true` takes ∂_r B from `w.constraints` instead of computing it. Use
+it only right after `project_constraints!(u, f, p, w.r, w.constraints)` or
+`update_dB!` for the same `u` and `f`, as in the time loop.
 """
 function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
-              p::Config,w::Workspace{T}; well_balance::Bool=true) where {T}
+              p::Config,w::Workspace{T}; well_balance::Bool=true,
+              reuse_dB::Bool=false) where {T}
     n = length(w.r)
     ns = nsph(p)       # sphere dimension D - 2
     @views begin
@@ -120,7 +125,9 @@ function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
         B = u[:,IB]
         Phi = u[:,IPHI]
         Pi = u[:,IPI]
-        split_dB!(w.dB,w.tmp,B,w.r,f,p)
+        reuse_dB || update_dB!(w.constraints,u,f,p,w.r)
+        w.constraints.f == f || error("rhs!: stored ∂_r B belongs to a different f")
+        dB = w.constraints.dB
         deriv4!(w.dPhi,Phi,p.dr)
         fd=fdot_horizon(u,f,p)
         (isfinite(fd) && 0 <= fd < 1) ||
@@ -134,7 +141,7 @@ function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
         end
         # A from the momentum constraint; then shift and scalar fluxes
         # (the lapse is never formed: α/a = 1-β).
-        reconstruct_A!(w.A,u,w.J,w.dB,ns)
+        reconstruct_A!(w.A,u,w.J,dB,ns)
         @inbounds for i in 1:n
             Ji=w.J[i]
             q=a[i]*Ji*B[i]
@@ -149,10 +156,10 @@ function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
         deriv4!(w.dFFlux,w.fFlux,p.dr)
         deriv4!(w.dPFlux,w.pFlux,p.dr)
         # Interior equations, KO dissipation, then the outer-boundary row.
-        B_rhs!(du,u,w.J,w.A,w.beta,w.dB,w.dBeta,ns)
+        B_rhs!(du,u,w.J,w.A,w.beta,dB,w.dBeta,ns)
         scalar_rhs!(du,u,w.J,fd,w.dFFlux,w.dPFlux,w.fFlux,ns)
         ko6!(du,u,p.dr,p.ko_strength)
-        outer_rhs!(du,u,w.J,w.beta,fd,w.dB,w.dPhi,w.dBeta,ns)
+        outer_rhs!(du,u,w.J,w.beta,fd,dB,w.dPhi,w.dBeta,ns)
         # `a` is *always* constrained: no independent gravitational update.
         du[:,IA] .= 0
         if well_balance
@@ -180,7 +187,7 @@ end
 function set_vacuum_balance!(p::Config,w::Workspace)
     u=vacuum_state(w.r,p.M0,p.dimension)
     du=similar(u)
-    project_constraints!(u,0,p,w.r)
+    project_constraints!(u,0,p,w.r,w.constraints)
     rhs!(du,u,zero(eltype(u)),p,w;well_balance=false)
     @views w.vacuum_B_rhs .= du[:,IB]
     return nothing
@@ -223,7 +230,7 @@ function stream_profile(io::IO,t,u::AbstractMatrix{T},f,r,p::Config) where {T}
     n=length(r)
     stride=round(Int,p.profile_dr/p.dr)
     abs(stride*p.dr-p.profile_dr) < 1e-12 || error("profile_dr must be a multiple of dr")
-    dB=split_dB!(zeros(T,n),zeros(T,n),u[:,IB],r,f,p)
+    dB=update_dB!(ConstraintWorkspace{T}(n),u,f,p,r)
     J=r .+ f
     A=reconstruct_A!(zeros(T,n),u,J,dB,nsph(p))
     fd=fdot_horizon(u,f,p)
@@ -333,9 +340,12 @@ function run_evolution(p::Config;verbose::Bool=true,stream::Union{Nothing,IO}=no
     w=Workspace(r)
     set_vacuum_balance!(p,w)
     rk=RK4Workspace(u)
-    eval_rhs! = (du,x,shift)->rhs!(du,x,shift,p,w)
+    # Every RHS call follows a projection of the same (u, f), so it reuses that
+    # ∂_r B. The first one does not (the vacuum balance used w): fill it here.
+    update_dB!(w.constraints,u,f,p,r)
+    eval_rhs! = (du,x,shift)->rhs!(du,x,shift,p,w;reuse_dB=true)
     # Includes the outer scalar boundary condition (outer_projection!).
-    project! = (x,shift)->project_constraints!(x,shift,p,r)
+    project! = (x,shift)->project_constraints!(x,shift,p,r,w.constraints)
     prior_residual = (x,shift)->x[1,IA]*(r[1]+shift)*x[1,IB]-1
     diag0=diagnostics(u,f,r,p)
     data=RunData(p,Float64.(r),Float64.(u))
