@@ -15,6 +15,31 @@ export make_amplitude_scan
 
 const SLOPE_HALFWIDTH = 50.0      # half-width of the local-slope windows, in M0
 const TXT2 = RGBf(0.4, 0.4, 0.4)
+# One look per run of figure 1, smallest amplitude first. The colours get
+# lighter down the list (CIE L* 22, 38, 52, 67, 74) and every run has its own
+# dash pattern and marker, so the curves stay apart in greyscale print too.
+const RUN_COLORS = [RGBf(0.200, 0.133, 0.533),   # indigo  #332288
+                    RGBf(0.698, 0.094, 0.169),   # crimson #b2182b
+                    RGBf(0.145, 0.490, 0.878),   # blue    #257de0
+                    RGBf(0.000, 0.722, 0.580),   # aqua    #00b894
+                    RGBf(0.949, 0.651, 0.000)]   # gold    #f2a600
+const RUN_STYLES = [:dot, :dashdot, :solid, :dashdotdot, :dash]
+const RUN_MARKERS = [:circle, :utriangle, :rect, :diamond, :dtriangle]
+const MK = GLMakie.Makie      # Makie's own superscript/rich (ReferenceValues exports a superscript too)
+
+# The papers are set in CM Bright (LaTeX package cmbright); CMU Bright is its
+# OpenType version (package fonts-cmu on Debian/Ubuntu, or the cm-unicode fonts).
+# Figure 1 uses it where it is installed and Makie's default font otherwise.
+function paper_fonts()
+    find(s) = (f = MK.FreeTypeAbstraction.findfont(s); f !== nothing && f.family_name == "CMU Bright" ? f : nothing)
+    reg = find("CMU Bright Roman")
+    reg === nothing && return nothing
+    pick(s) = something(find(s), reg)
+    return (; regular=reg, bold=pick("CMU Bright Bold"), italic=pick("CMU Bright Oblique"),
+            bold_italic=pick("CMU Bright BoldOblique"))
+end
+# "10⁻⁵" as rich text, so that it needs no superscript glyphs in the font.
+pow10_label(k::Integer) = MK.rich("10", MK.superscript(replace(string(k), "-" => "−")))
 
 # 4-point Lagrange interpolation of ys(ts) at x (exact at the nodes).
 function interp4(ts::Vector{Float64}, ys::Vector{Float64}, x::Float64)
@@ -63,7 +88,8 @@ Compare runs that differ only in the pulse amplitude ε (at least two; the
 5+1 scan uses ε = 2.5e-5 … 4e-4 in factors of 2) at one observer and save
 three figures and a CSV into `out` (default results/amplitude_scan_<observer>):
 1. |φ|/ε of every run (curves that coincide are linear in ε; a part ∝ ε³
-   rises by 4 per doubling of ε), with the ratios of consecutive runs at the end;
+   rises by 4 per doubling of ε), with grey reference power laws (t⁻⁶, t⁻¹⁰
+   in D = 6); the ratios of consecutive runs at the end are printed;
 2. the split φ/ε = a₁ + a₃ε² [+ a₅ε⁴] (per time, least squares over the runs)
    at `eps_show` (default: the middle run): linear part a₁ε and cubic part a₃ε³,
    with the reference tails of the dimension;
@@ -128,9 +154,9 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     end
 
     GLMakie.activate!()
-    # Light to dark blue with growing amplitude.
-    c1, c2 = (0.518, 0.725, 0.953), (0.059, 0.290, 0.588)
-    cols = [RGBf((c1 .+ (c2 .- c1) .* ((k - 1)/max(n - 1, 1)))...) for k in 1:n]
+    n > length(RUN_COLORS) && @warn "More than $(length(RUN_COLORS)) runs: line looks repeat in figure 1"
+    look(j) = (color=RUN_COLORS[mod1(j, end)], linestyle=RUN_STYLES[mod1(j, end)],
+               marker=RUN_MARKERS[mod1(j, end)])
     blue = RGBf(0.145, 0.49, 0.878); orange = RGBf(0.957, 0.447, 0.188); light = RGBf(0.518, 0.725, 0.953)
     sub = @sprintf("D = %d · observer %s · %s · %d runs, ε = %s", D, observer_name(runs[1].w, M),
                    run_config_value(runs[1].dir, "precision", "Float64"), n,
@@ -138,31 +164,75 @@ function make_amplitude_scan(run_dirs::Vector{String}; observer=nothing, eps_sho
     paths = String[]
     pos(x) = [v != 0 ? abs(v) : NaN for v in x]
 
-    # 1. |φ|/ε for every run.
-    fig = Figure(size=(1150, 760), fontsize=17)
-    ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀", ylabel="|φ| / ε",
-              title="Signal divided by amplitude\n" * sub, titlealign=:left)
+    # 1. |φ|/ε for every run, in a paper style: boxed axes with inward major and
+    # minor ticks, no grid and no title, saved at 3 pixels per unit.
+    fk = paper_fonts()
+    # Extra right padding: the last x tick label sits on the right edge of the axes.
+    fig = fk === nothing ? Figure(size=(1000, 720), fontsize=22, figure_padding=(16, 40, 16, 16)) :
+                           Figure(size=(1000, 720), fontsize=22, figure_padding=(16, 40, 16, 16), fonts=fk)
+    ax = Axis(fig[1, 1], xscale=log10, yscale=log10, xlabel="t / M₀",
+              ylabel="|φ| / ε  at " * observer_name(runs[1].w, M),
+              xgridvisible=false, ygridvisible=false, xtickalign=1, ytickalign=1,
+              xminortickalign=1, yminortickalign=1, xminorticksvisible=true, yminorticksvisible=true,
+              xticksmirrored=true, yticksmirrored=true, spinewidth=1.2)
     k10 = findall(>=(10M), t)
+    # Markers sit on the late tail, where the runs separate: five per run on a
+    # log grid over the last 0.7 decades, shifted from run to run so that they
+    # do not cover each other where the curves still coincide.
+    tm0, tm1 = 0.2*t[end], t[end]
     for (j, r) in enumerate(runs)
-        lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=cols[j], linewidth=2,
-               label=@sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show))
+        lk = look(j); lab = @sprintf("ε = %g (%g×)", r.eps, r.eps/eps_show)
+        lines!(ax, t[k10] ./ M, pos(Y[k10, j]); color=lk.color, linestyle=lk.linestyle,
+               linewidth=3, label=lab)
+        imk = unique([clamp(searchsortedfirst(t, tm0*(tm1/tm0)^((m - 1 + (j - 0.5)/n)/5)), 1, length(t))
+                     for m in 1:5])
+        scatter!(ax, t[imk] ./ M, pos(Y[imk, j]); color=lk.color, marker=lk.marker, markersize=16,
+                 strokecolor=:white, strokewidth=1.5, label=lab)
+    end
+    # Reference power laws of tail_references(D) in grey, from EARLY_ANCHOR to
+    # 0.78 of the last time, offset so that they do not hide the data: a
+    # late-anchored one (t⁻⁶ in D = 6) 3× above the largest-ε run at the last
+    # time, labelled above the line; an early-anchored one (t⁻¹⁰) 3× below the
+    # smallest-ε run at EARLY_ANCHOR, labelled below it.
+    refgrey = RGBf(0.55, 0.55, 0.55)
+    reflow = Inf
+    if 0.78*t[end] > 1.5*EARLY_ANCHOR*M
+        ta0, ta1 = EARLY_ANCHOR*M, 0.78*t[end]
+        tr = exp.(range(log(ta0), log(ta1), length=60))
+        for (k, rf) in enumerate(tail_references(D))
+            islate = rf.anchor === :late
+            ia, jr, fac = islate ? (length(t), n, 3.0) :
+                                 (clamp(searchsortedfirst(t, ta0), 1, length(t)), 1, 1/3)
+            Y[ia, jr] == 0 && continue
+            amp = fac*abs(Y[ia, jr])*t[ia]^rf.p
+            lines!(ax, tr ./ M, amp .* tr.^(-rf.p); color=refgrey, linewidth=1.8,
+                   label=k == 1 ? "reference power laws" : nothing)
+            reflow = min(reflow, amp*ta1^(-rf.p))
+            tx = ta0*(ta1/ta0)^(islate ? 0.6 : 0.35)
+            text!(ax, tx/M, amp*tx^(-rf.p)*(islate ? 2.2 : 1/3);
+                  text=MK.rich("t", MK.superscript("−" * string(Int(rf.p)))),
+                  align=(:center, islate ? :bottom : :top), color=TXT2, fontsize=24)
+        end
     end
     wins = [log_plot_window(t[k10], Y[k10, j]) for j in 1:n if any(!iszero, Y[k10, j])]
     if !isempty(wins)
-        tl = minimum(w[1] for w in wins)/M
-        xlims!(ax, tl, 1.05*t[end]/M); ax.xticks = log_ticks(tl, 1.05*t[end]/M)
-        ylims!(ax, minimum(w[2] for w in wins), nothing)
+        tl = minimum(w[1] for w in wins)/M; th = t[end]/M
+        ylo = min(minimum(w[2] for w in wins), reflow/3)
+        yhi = 8*maximum(abs, filter(isfinite, Y[k10, :]))
+        xlims!(ax, tl, th); ax.xticks = log_ticks(tl, th)
+        yv = decade_ticks(ylo, yhi; maxticks=8)[1]
+        ylims!(ax, ylo, yhi); ax.yticks = (yv, [pow10_label(round(Int, log10(v))) for v in yv])
+        ax.xminorticks = [m*10.0^d for d in floor(Int, log10(tl)):ceil(Int, log10(th)) for m in 2:9
+                          if tl <= m*10.0^d <= th]
+        ax.yminorticks = [10.0^d for d in floor(Int, log10(ylo)):ceil(Int, log10(yhi))]
     end
-    axislegend(ax, position=:lb)
-    # Scaling of the late tail between consecutive runs: φ/ε grows by (ε'/ε)²
-    # where the cubic part dominates and stays put where the linear part does.
+    axislegend(ax, position=:rt, merge=true, patchsize=(56, 20), framevisible=false)
+    # Scaling of the late tail between consecutive runs (printed at the end):
+    # φ/ε grows by (ε'/ε)² where the cubic part dominates and stays put where
+    # the linear part does.
     ratios = [Y[end, j+1]/Y[end, j] for j in 1:n-1]
     expect = [(eps[j+1]/eps[j])^2 for j in 1:n-1]
-    Label(fig[2, 1], @sprintf("At t = %g M₀, φ/ε of each run over the previous one: %s\n(a part ∝ ε³ alone: %s; a part linear in ε alone: 1, so curves that coincide are linear in ε)",
-                              t[end]/M, join([@sprintf("%.2f", r) for r in ratios], ", "),
-                              join([@sprintf("%.2f", e) for e in expect], ", ")),
-          fontsize=14, color=TXT2, tellwidth=false, justification=:left, halign=:left)
-    push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig)
+    push!(paths, joinpath(out, "amplitude_scan_fig1_signal_over_eps.png")); save(paths[end], fig; px_per_unit=3)
 
     # 2. Linear and cubic parts at eps_show, with the reference tails.
     fig = Figure(size=(1150, 760), fontsize=17)
