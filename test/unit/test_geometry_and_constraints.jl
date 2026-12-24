@@ -68,6 +68,29 @@ end
     @test_throws ErrorException EV.rhs!(d1,u,2f,p,w;reuse_dB=true)
 end
 
+@testset "A grown Tangherlini hole is stationary, D = $D" for D in (4, 6)
+    # Horizon radius 2M0 + f at shift f: the background follows the hole, so
+    # the RHS vanishes to round-off, not only for f = 0.
+    p=test_config(dimension=D,rmax=30.0,dr=0.25,pulse_r0=5.0,pulse_amplitude=0.0,
+                  observers=[10.0],ko_strength=0.0)
+    EV=MMIEF.Evolution
+    r=MMIEF.radial_grid(p); f=0.1
+    u=zeros(length(r),5)
+    for i in eachindex(r)
+        s=GEO.tangherlini_fields(r[i]+f,p.M0+f/2,D)
+        u[i,IA]=s.a; u[i,IB]=s.B
+    end
+    a=u[:,IA]
+    w=EV.Workspace(r); EV.set_vacuum_balance!(p,w)
+    EV.project_constraints!(u,f,p,r,w.constraints)
+    @test maximum(abs,u[:,IA]-a) < 1e-13
+    du=similar(u)
+    @test EV.rhs!(du,u,f,p,w;reuse_dB=true) == 0
+    # Not the outer row: its B condition (falloff J^-n) is approximate, and the
+    # well-balancing cancels its residual exactly only at f = 0.
+    @test maximum(abs,du[1:end-1,:]) < 1e-12
+end
+
 @testset "Outgoing null delay, D = $D" for D in (4, 5, 6)
     # Compare the closed form with a direct quadrature of (1+h)/(1-h), h = (2M/J)^(D-3).
     M=1.0; J1=6.0; J2=40.0; N=200_000

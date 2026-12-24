@@ -41,11 +41,12 @@ mutable struct Workspace{T<:AbstractFloat}
     fFlux::Vector{T}      # βΦ + (1-β)Π  (= ∂_t φ)
     pFlux::Vector{T}      # Jⁿ(βΠ + (1-β)Φ)
     vacuum_B_rhs::Vector{T}  # discrete Tangherlini ∂_t B (well-balancing)
+    tmp::Vector{T}        # scratch
     constraints::ConstraintWorkspace{T}  # Tangherlini background and split ∂_r B
 end
 
 function Workspace(r::Vector{T}) where {T<:AbstractFloat}
-    arrays = [zeros(T,length(r)) for _ in 1:10]
+    arrays = [zeros(T,length(r)) for _ in 1:11]
     return Workspace{T}(r, arrays..., ConstraintWorkspace{T}(length(r)))
 end
 
@@ -152,7 +153,15 @@ function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
             w.fFlux[i]=b*Phi[i]+(1-b)*Pi[i]
             w.pFlux[i]=Ji^ns*(b*Pi[i]+(1-b)*Phi[i])
         end
-        deriv4!(w.dBeta,w.beta,p.dr)
+        # ∂_r β split like ∂_r B: β_T = 1 - 1/a_T², β_T' = 2a_T'/a_T³.
+        c=w.constraints
+        @inbounds for i in 1:n
+            w.tmp[i]=w.beta[i]-(1-1/c.a[i]^2)
+        end
+        deriv4!(w.dBeta,w.tmp,p.dr)
+        @inbounds for i in 1:n
+            w.dBeta[i]+=2*c.ap[i]/c.a[i]^3
+        end
         deriv4!(w.dFFlux,w.fFlux,p.dr)
         deriv4!(w.dPFlux,w.pFlux,p.dr)
         # Interior equations, KO dissipation, then the outer-boundary row.

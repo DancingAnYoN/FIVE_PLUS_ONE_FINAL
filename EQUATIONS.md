@@ -141,6 +141,10 @@ remainder), with fourth-order midpoint interpolation of the remainders and of
 \(\Phi,\Pi\) (one-sided on the first and last interval). Vacuum
 Tangherlini data are therefore reproduced to round-off; the steep \(D=6\)
 vacuum \(B\sim\mu/J^4\) near the horizon is never differenced.
+The subtracted background is the hole of the current horizon radius
+\(2M_0+f(t)\), so no static remainder \(\propto f\) is left at the horizon after
+accretion; \(\partial_r\beta\) in the \(B\) equation is split the same way, with
+\(\beta_T=1-1/a_T^2\).
 \(A\) then follows pointwise from the momentum constraint with the same
 discrete \(B'\), so the discrete momentum residual is zero. The Hamiltonian
 residual, evaluated independently with plain finite differences, is written

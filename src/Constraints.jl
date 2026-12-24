@@ -68,23 +68,29 @@ ConstraintWorkspace{T}(N::Int) where {T<:AbstractFloat} =
 """
     update_dB!(c, u, f, p, r) -> c.dB
 
-Evaluate the Tangherlini background (horizon radius 2M0) at J = r + f and
-∂_r B with that part differentiated analytically and only the remainder B - B_T
-by finite differences: ∂_r B = B_T'(J) + D_r(B - B_T). In D = 6 the vacuum
+Evaluate the Tangherlini background at J = r + f and ∂_r B with that part
+differentiated analytically and only the remainder B - B_T by finite
+differences: ∂_r B = B_T'(J) + D_r(B - B_T). In D = 6 the vacuum
 B ~ (2M0)³/J⁴ is steep near the horizon and the plain fourth-order stencil is
 off by ~1e-3 at dr = 0.25; the split form is exact for the vacuum part. The
 Hamiltonian projection and the momentum constraint use the same ∂_r B.
+
+The background horizon radius is that of the current hole, 2M0 + f, not 2M0.
+With a fixed 2M0 the absorbed energy leaves a static remainder B - B_T ∝ f that
+is steep at the horizon; its truncation error dominates the metric functions
+and is not yet asymptotic (C_f ≠ 16) at dr = 0.125 to 0.03125 in D = 6.
 """
 function update_dB!(c::ConstraintWorkspace{T}, u::AbstractMatrix{T}, f::Real,
                     p::Config, r::AbstractVector) where {T}
     N = length(r)
     h = T(p.dr)
     D = p.dimension
+    M = p.M0 + f/2    # background horizon at J = 2M = 2M0 + f, the current horizon
     @inbounds for j in 1:N
         J = r[j]+f
-        s = tangherlini_background(J, p.M0, D)
+        s = tangherlini_background(J, M, D)
         c.a[j], c.ap[j], c.B[j], c.Bp[j] = s.a, s.ap, s.B, s.Bp
-        s = tangherlini_background(J+h/2, p.M0, D)
+        s = tangherlini_background(J+h/2, M, D)
         c.a_mid[j], c.ap_mid[j], c.B_mid[j], c.Bp_mid[j] = s.a, s.ap, s.B, s.Bp
     end
     # The end of interval j is the next grid point, but (r_j + f) + h and
@@ -95,7 +101,7 @@ function update_dB!(c::ConstraintWorkspace{T}, u::AbstractMatrix{T}, f::Real,
         if J == r[j+1]+f
             c.a_end[j], c.ap_end[j] = c.a[j+1], c.ap[j+1]
         else
-            s = tangherlini_background(J, p.M0, D)
+            s = tangherlini_background(J, M, D)
             c.a_end[j], c.ap_end[j] = s.a, s.ap
         end
     end
