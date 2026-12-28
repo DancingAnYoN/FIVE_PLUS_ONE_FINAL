@@ -67,7 +67,12 @@ function fit_ringdown(run_dir::AbstractString; t1::Union{Nothing,Real}=nothing,
     for (kind, radius, y, Jarea) in observers
         label = observer_label(kind, radius)
         name = observer_name(kind, radius, M0)
-        template, tname = if haskey(fits_two, label)
+        # A two-tail fit to a short or noisy window can blow up when extrapolated
+        # back to the ringdown; use it only if it stays below the signal there.
+        ring = findall(x -> M0*(t1 - 5) <= x <= M0*scan2[end], t)
+        two_tails_ok = haskey(fits_two, label) &&
+            all(i -> abs(two_tail_model(fits_two[label], t[i])) <= maximum(abs, view(y, ring)), ring)
+        template, tname = if two_tails_ok
             f2 = fits_two[label]
             (two_tail_model.(Ref(f2), t),
              @sprintf("two tails t^-%g + t^-%g from t = %g", f2.p1, f2.p2, f2.tmin))
