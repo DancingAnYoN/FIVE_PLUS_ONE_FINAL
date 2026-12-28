@@ -1,6 +1,6 @@
 # Spatial operators on the uniform radial grid. No physics in this module.
 module FiniteDifferences
-export deriv4!, ko6!
+export deriv4!, ko6!, ko6_horizon!
 """Fourth-order accurate 5-point derivative, including 4th-order one-sided endpoints."""
 function deriv4!(d::AbstractVector{T}, y::AbstractVector, h::Real) where {T<:AbstractFloat}
     n = length(y)
@@ -37,6 +37,23 @@ function ko6!(du::AbstractMatrix{T}, u::AbstractMatrix, h::Real, strength::Real)
         du[i,col] += weight*(u[i-3,col] - 6u[i-2,col] + 15u[i-1,col]
                             - 20u[i,col] + 15u[i+1,col] - 6u[i+2,col] + u[i+3,col])
     end
+end
+
+"""Dissipation at the three grid points nearest the horizon, which `ko6!` skips."""
+function ko6_horizon!(du::AbstractVector{T}, y::AbstractVector, h::Real, strength::Real) where {T<:AbstractFloat}
+    # All three rows use the sixth difference Δ⁶ of the seven innermost points,
+    # with the sign that makes the coefficient of the row's own point negative
+    # (-1, -6, -15), so each row damps its own grid-scale value. For smooth data
+    # the term is O(h⁵), like ko6!. Without it, a mode on the horizon point
+    # itself decays only at the rate ~0.2 ko_strength/h.
+    strength == 0 && return
+    d6 = T(strength)/(64*T(h)) * (y[1] - 6y[2] + 15y[3] - 20y[4] + 15y[5] - 6y[6] + y[7])
+    @inbounds begin
+        du[1] -= d6
+        du[2] += d6
+        du[3] -= d6
+    end
+    return
 end
 
 end # module FiniteDifferences

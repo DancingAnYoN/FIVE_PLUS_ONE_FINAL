@@ -20,7 +20,8 @@ const SECTIONS = Dict(
     "grid"         => ("dr", "rmax"),
     "time"         => ("tmax", "cfl", "output_dt", "snapshot_dt", "fixed_dt", "profile_dt"),
     "observers"    => ("J", "r", "profile_dr", "profile_rmax"),              # Config fields `observers`, `observers_r`
-    "numerics"     => ("ko_strength", "profile_stride", "precision"),
+    "numerics"     => ("ko_strength", "ko_horizon", "phi_constraint_speed",
+                       "profile_stride", "precision"),
 )
 
 # rmax = "auto": the outer boundary sits at least this far beyond tmax + max(J, r),
@@ -34,7 +35,7 @@ const AUTO_MIN_RMAX = 70.0
 
 Read a parameter file. Lengths and times are given in units of M0 and scaled
 by `M0` (every key except `dimension`, `M0`, `pulse_amplitude`, `cfl`, `ko_strength`,
-`profile_stride`). A missing key takes the `Config` default (the reference run:
+`ko_horizon`, `phi_constraint_speed`, `profile_stride`). A missing key takes the `Config` default (the reference run:
 Float128, r0 = 10, dr = 0.125, rmax = 1060, tmax = 1000, J = r = 30). Automatic values:
 
 - `grid.rmax = "auto"` (only when set): the smallest grid-aligned
@@ -123,6 +124,8 @@ function build_config(flat::Dict{String,Any}, path::AbstractString)
                cutoff_end=len("cutoff_end", d.cutoff_end), cutoff=cutoff,
                kr_ansatz=String(kr_ansatz), precision=String(precision),
                ko_strength=number(flat, "ko_strength", d.ko_strength, path),
+               ko_horizon=number(flat, "ko_horizon", d.ko_horizon, path),
+               phi_constraint_speed=number(flat, "phi_constraint_speed", d.phi_constraint_speed, path),
                output_dt=len("output_dt", d.output_dt), fixed_dt=fixed_dt,
                profile_dt=len("profile_dt", d.profile_dt), profile_dr=len("profile_dr", d.profile_dr),
                profile_rmax=len("profile_rmax", d.profile_rmax),

@@ -41,6 +41,8 @@ With `M0 = 1` (the default) the numbers are used as written.
 | `[observers]` | `J` | [30] | fixed areal radii J_obs, one number or a list; output `phi_J<J>.csv` |
 | | `r` | [30] | fixed grid coordinates r_obs, one number or a list; output `phi_r<r>.csv` |
 | `[numerics]` | `ko_strength` | 0.025 | Kreiss–Oliger dissipation strength σ_KO (not scaled) |
+| | `ko_horizon` | 0 | dissipation of Φ, Π at the three points nearest the horizon, which the KO filter skips; 0 = off, 0.25 tested |
+| | `phi_constraint_speed` | 0 | speed v at which the error φ' − Φ is carried into the hole; 0 = off, 1 tested |
 | | `profile_stride` | `"auto"` | snapshots keep every n-th grid point, an integer or `"auto"` |
 | | `precision` | `"Float128"` | float type of the evolution: `"Float64"` or `"Float128"` (IEEE quad via Quadmath.jl, ~10⁻³⁴ round-off, roughly 50–100× slower). Output files are always written in Float64. |
 
@@ -79,7 +81,7 @@ paper's φ = A r exp[−(r − c)^d/σ^d], needs a change there.
 - `pulse_sigma > 0` and `pulse_amplitude ≥ 0`;
 - `2·M0 < pulse_r0`, and with `cutoff = true` also `2·M0 < cutoff_start < cutoff_end < pulse_r0`;
 - every observer satisfies `2·M0 < J_obs < rmax` and `2·M0 ≤ r_obs ≤ rmax`;
-- `0 ≤ ko_strength ≤ 0.15`;
+- `0 ≤ ko_strength ≤ 0.15`, `0 ≤ ko_horizon ≤ 2`, `0 ≤ phi_constraint_speed ≤ 1`;
 - `profile_stride ≥ 1`.
 
 `read_parameters` also requires distinct observer radii. `scripts/run.jl`

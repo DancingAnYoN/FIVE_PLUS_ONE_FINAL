@@ -35,3 +35,19 @@ const FD=MMIEF.FiniteDifferences
     FD.ko6!(du,u,0.1,0.06)
     @test maximum(abs,du)<1e-12
 end
+
+@testset "KO filter at the horizon points" begin
+    h=0.1
+    x=[2+h*(i-1) for i in 1:20]
+    du=zeros(20)
+    FD.ko6_horizon!(du,(x .- 2.5).^5,h,1.0)      # exact for degree <= 5
+    @test maximum(abs,du) < 1e-11
+    for i in 1:3                                 # damps a single-point value
+        y=zeros(20); y[i]=1; fill!(du,0)
+        FD.ko6_horizon!(du,y,h,0.25)
+        @test du[i] < 0
+        @test all(iszero,du[4:end])
+    end
+    fill!(du,0); FD.ko6_horizon!(du,x.^6,h,0.0)
+    @test all(iszero,du)
+end

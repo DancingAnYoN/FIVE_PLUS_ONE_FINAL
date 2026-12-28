@@ -12,7 +12,7 @@ module Evolution
 using Printf
 using ..Types: Config, IA, IB, IPHI, IPI, IFIELD
 using ..Grid: radial_grid, float_type
-using ..FiniteDifferences: deriv4!, ko6!
+using ..FiniteDifferences: deriv4!, ko6!, ko6_horizon!
 using ..Geometry: tangherlini_fields, fdot_horizon, nsph
 using ..Constraints: ConstraintWorkspace, update_dB!, integrate_a!, reconstruct_A!
 using ..ScalarField: scalar_rhs!
@@ -168,6 +168,17 @@ function rhs!(du::AbstractMatrix{T},u::AbstractMatrix{T},f::Real,
         B_rhs!(du,u,w.J,w.A,w.beta,dB,w.dBeta,ns)
         scalar_rhs!(du,u,w.J,fd,w.dFFlux,w.dPFlux,w.fFlux,ns)
         ko6!(du,u,p.dr,p.ko_strength)
+        ko6_horizon!(du[:,IPHI],Phi,p.dr,p.ko_horizon)
+        ko6_horizon!(du[:,IPI],Pi,p.dr,p.ko_horizon)
+        if p.phi_constraint_speed != 0
+            # φ' - Φ obeys ∂_t C = v ∂_r C: it moves into the hole instead of
+            # staying where the pulse left it. The outer row stays unchanged.
+            deriv4!(w.tmp,u[:,IFIELD],p.dr)
+            v=T(p.phi_constraint_speed)
+            @inbounds for i in 1:n-1
+                du[i,IFIELD]+=v*(w.tmp[i]-Phi[i])
+            end
+        end
         outer_rhs!(du,u,w.J,w.beta,fd,dB,w.dPhi,w.dBeta,ns)
         # `a` is *always* constrained: no independent gravitational update.
         du[:,IA] .= 0

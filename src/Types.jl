@@ -34,6 +34,12 @@ Base.@kwdef struct Config
     # of fortran_three_plus_one (see InitialData.jl and EQUATIONS.md).
     kr_ansatz::String = "marsa_choptuik"
     ko_strength::Float64 = 0.025   # Kreiss–Oliger dissipation coefficient σ_KO
+    # Dissipation of Φ and Π at the three grid points nearest the horizon, which
+    # ko6! skips (0 = off). See FiniteDifferences.ko6_horizon!.
+    ko_horizon::Float64 = 0.0
+    # Speed v >= 0 at which φ' - Φ is advected into the hole:
+    # ∂_t φ = βΦ + (1-β)Π + v(φ' - Φ). 0 = off (φ' - Φ then never decays).
+    phi_constraint_speed::Float64 = 0.0
     # Floating-point type of the evolution: "Float64" or "Float128" (IEEE
     # binary128 via Quadmath.jl, software arithmetic, ~50-100x slower).
     # Output files are always written in Float64.

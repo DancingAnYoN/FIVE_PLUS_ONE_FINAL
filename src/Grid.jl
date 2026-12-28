@@ -38,6 +38,8 @@ function check_config(p::Config)
     all(x -> rh <= x <= p.rmax, p.observers_r) ||
         error("Coordinate-radius observers must satisfy 2M0 <= r <= rmax")
     0 <= p.ko_strength <= 0.15 || error("Use a small KO strength")
+    0 <= p.ko_horizon <= 2 || error("ko_horizon must lie in [0, 2]")
+    0 <= p.phi_constraint_speed <= 1 || error("phi_constraint_speed must lie in [0, 1]")
     p.profile_stride >= 1 || error("profile_stride must be positive")
 end
 

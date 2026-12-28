@@ -256,6 +256,19 @@ A sixth-order KO filter and vacuum well-balancing (the discrete
 stays static to round-off) are used as numerical stabilizers. These are
 implementation choices and must be tested under refinement.
 
+Two optional terms (both off by default) remove numerical errors of the scalar
+field that otherwise stay behind after the pulse has passed:
+
+- `ko_horizon` \(=\sigma_h\): the KO filter skips the three points nearest the
+  horizon, so a mode living on the horizon point decays only at the rate
+  \(\approx0.2\,\sigma_{KO}/\Delta r\). With \(\sigma_h>0\), \(\Phi\) and \(\Pi\) get
+  \(\mp(\sigma_h/64\Delta r)\,\Delta^6\) at these points (signs \(-,+,-\)), where
+  \(\Delta^6\) is the sixth difference of the seven innermost points. This is
+  \(O(\Delta r^5)\).
+- `phi_constraint_speed` \(=v\): \(\dot\varphi=\beta\Phi+(1-\beta)\Pi+v(\varphi'-\Phi)\).
+  The added term vanishes for exact solutions. The error \(C=\varphi'-\Phi\),
+  constant in time for \(v=0\), then obeys \(\dot C=(vC)'\) and moves into the hole.
+
 ## Waveforms and diagnostics
 
 Fixed-areal-radius observers have moving numerical locations
