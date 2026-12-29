@@ -8,9 +8,9 @@
 # function (Misner–Sharp or other) is used.
 module Constraints
 using ..Types: Config, IA, IB, IPHI, IPI
-using ..Geometry: kappa, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime
+using ..Geometry: kappa, nsph, tangherlini_background
 using ..FiniteDifferences: deriv4!
-export a_rhs, split_dB!, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
+export ConstraintWorkspace, update_dB!, a_rhs, project_hamiltonian!, integrate_a!, reconstruct_A!, hamiltonian_residual
 """
 Momentum constraint reconstruction of radial extrinsic curvature.
 
@@ -36,26 +36,79 @@ residual is not zero by construction.
     return ap+(n-1)*(a^3-a)/(2J)+(a^3*J/2)*B*(2*A+(n-1)*B)-kappa(typeof(a))/(2n)*J*a*(Phi^2+Pi^2)
 end
 """
-    split_dB!(dB, tmp, B, r, f, p) -> dB
+    ConstraintWorkspace{T}(N)
 
-∂_r B with the Schwarzschild–Tangherlini part (horizon radius 2M0, at J = r + f)
-differentiated analytically and only the remainder B - B_T by finite
-differences: ∂_r B = B_T'(J) + D_r(B - B_T). In D = 6 the vacuum B ~ (2M0)³/J⁴
-is steep near the horizon and the plain fourth-order stencil is off by ~1e-3
-at dr = 0.25; the split form is exact for the vacuum part. The Hamiltonian
-projection and the momentum constraint use the same ∂_r B. `tmp` is scratch.
+Arrays for the constraint solve on an N-point grid, filled by `update_dB!` for
+one (B, f): the Tangherlini background and the split ∂_r B. J = r + f moves with
+f, so the background is needed once per RK4 stage, but only once: it costs a
+power, a square root and divisions per point, which are slow in Float128.
 """
-function split_dB!(dB::AbstractVector, tmp::AbstractVector,
-                   B::AbstractVector, r::AbstractVector, f::Real, p::Config)
+mutable struct ConstraintWorkspace{T<:AbstractFloat}
+    f::T             # horizon shift the arrays below were computed for
+    # Tangherlini a, ∂_r a, B, ∂_r B at the grid points J_j = r_j + f ...
+    a::Vector{T}
+    ap::Vector{T}
+    B::Vector{T}
+    Bp::Vector{T}
+    # ... at the midpoints J_j + h/2 ...
+    a_mid::Vector{T}
+    ap_mid::Vector{T}
+    B_mid::Vector{T}
+    Bp_mid::Vector{T}
+    # ... and a, ∂_r a at the interval ends J_j + h (see `update_dB!`).
+    a_end::Vector{T}
+    ap_end::Vector{T}
+    dB::Vector{T}    # split ∂_r B
+    rB::Vector{T}    # remainder B - B_T
+    rdB::Vector{T}   # remainder ∂_r B - B_T'
+end
+ConstraintWorkspace{T}(N::Int) where {T<:AbstractFloat} =
+    ConstraintWorkspace{T}(T(NaN), (zeros(T,N) for _ in 1:13)...)
+
+"""
+    update_dB!(c, u, f, p, r) -> c.dB
+
+Evaluate the Tangherlini background (horizon radius 2M0) at J = r + f and
+∂_r B with that part differentiated analytically and only the remainder B - B_T
+by finite differences: ∂_r B = B_T'(J) + D_r(B - B_T). In D = 6 the vacuum
+B ~ (2M0)³/J⁴ is steep near the horizon and the plain fourth-order stencil is
+off by ~1e-3 at dr = 0.25; the split form is exact for the vacuum part. The
+Hamiltonian projection and the momentum constraint use the same ∂_r B.
+"""
+function update_dB!(c::ConstraintWorkspace{T}, u::AbstractMatrix{T}, f::Real,
+                    p::Config, r::AbstractVector) where {T}
+    N = length(r)
+    h = T(p.dr)
     D = p.dimension
-    @inbounds for i in eachindex(r)
-        tmp[i] = B[i] - tangherlini_fields(r[i]+f, p.M0, D).B
+    @inbounds for j in 1:N
+        J = r[j]+f
+        s = tangherlini_background(J, p.M0, D)
+        c.a[j], c.ap[j], c.B[j], c.Bp[j] = s.a, s.ap, s.B, s.Bp
+        s = tangherlini_background(J+h/2, p.M0, D)
+        c.a_mid[j], c.ap_mid[j], c.B_mid[j], c.Bp_mid[j] = s.a, s.ap, s.B, s.Bp
     end
-    deriv4!(dB, tmp, p.dr)
-    @inbounds for i in eachindex(r)
-        dB[i] += tangherlini_Bprime(r[i]+f, p.M0, D)
+    # The end of interval j is the next grid point, but (r_j + f) + h and
+    # r_{j+1} + f can differ in the last bit; evaluate it separately then, so
+    # that `integrate_a!` gives the same bits as without stored values.
+    @inbounds for j in 1:N-1
+        J = r[j]+f+h
+        if J == r[j+1]+f
+            c.a_end[j], c.ap_end[j] = c.a[j+1], c.ap[j+1]
+        else
+            s = tangherlini_background(J, p.M0, D)
+            c.a_end[j], c.ap_end[j] = s.a, s.ap
+        end
     end
-    return dB
+    @inbounds for i in 1:N
+        c.rB[i] = u[i,IB] - c.B[i]
+    end
+    deriv4!(c.dB, c.rB, p.dr)
+    @inbounds for i in 1:N
+        c.dB[i] += c.Bp[i]
+        c.rdB[i] = c.dB[i] - c.Bp[i]    # from the rounded sum, so it matches dB
+    end
+    c.f = f
+    return c.dB
 end
 
 """
@@ -90,22 +143,23 @@ end
 Project the Hamiltonian constraint by integrating ∂_r a (`a_rhs`) outward from
 the apparent horizon, where aJB = 1 fixes a_h = 1/(J_h B_h).
 
-`dB` must be the discrete ∂_r B of the current B (`split_dB!`, the same array
-the momentum constraint uses for A). Only column `a` is overwritten; B, Φ, Π are inputs.
+Only column `a` is overwritten; B, Φ, Π are inputs.
 """
 function project_hamiltonian!(u::AbstractMatrix{T}, f::Real,
-                              p::Config, r::AbstractVector,
-                              dB::AbstractVector=split_dB!(zeros(T,length(r)), zeros(T,length(r)), u[:,IB], r, f, p)) where {T}
+                              p::Config, r::AbstractVector) where {T}
+    c = ConstraintWorkspace{T}(length(r))
+    update_dB!(c, u, f, p, r)
     u[1,IA] = 1/((r[1]+f)*u[1,IB])            # horizon: aJB = 1
-    integrate_a!(u, f, p, r, dB, 1, length(r))
+    integrate_a!(u, f, p, r, c, 1, length(r))
     return nothing
 end
 
 """
-    integrate_a!(u, f, p, r, dB, i0, i1)
+    integrate_a!(u, f, p, r, c, i0, i1)
 
 Integrate the Hamiltonian constraint for a from grid row `i0`, where `u[i0,IA]`
-is already set, out to row `i1`, overwriting a on rows i0+1..i1. One radial RK4
+is already set, out to row `i1`, overwriting a on rows i0+1..i1. `c` must hold
+the background and ∂_r B of the current (B, f) (`update_dB!`). One radial RK4
 step per interval, with fourth-order midpoint interpolation of Φ, Π and of the
 remainders B - B_T, ∂_rB - B_T' (the Tangherlini parts are evaluated exactly);
 the unknown is δa = a - a_T, so vacuum Tangherlini data are reproduced to round-off.
@@ -113,41 +167,31 @@ The horizon interval is where the D = 6 vacuum B is steepest.
 Row i depends on B, Φ, Π up to row i+1 (midpoint stencil), so a restart from a
 stored a reproduces a full sweep exactly.
 """
-function integrate_a!(u::AbstractMatrix{T}, f::Real, p::Config,
-                      r::AbstractVector, dB::AbstractVector, i0::Int, i1::Int) where {T}
+function integrate_a!(u::AbstractMatrix{T}, f::Real, p::Config, r::AbstractVector,
+                      c::ConstraintWorkspace{T}, i0::Int, i1::Int) where {T}
+    c.f == f || error("The constraint workspace was filled for a different f")
     n=length(r)
     ns=nsph(p)         # sphere dimension D - 2
     h=T(p.dr)          # radial step; dJ = dr because J = r + f
-    D=p.dimension
     B=view(u,:,IB); P=view(u,:,IPHI); Q=view(u,:,IPI)
-    # Rows read by the midpoint stencils of intervals i0..i1-1.
-    lo = i0 == 1 ? 1 : i0-1
-    hi = i1 == n ? n : min(n, max(i1+1, 4))
-    i1 == n && (lo = min(lo, n-3))
-    rB=zeros(T,n); rdB=zeros(T,n)
-    @inbounds for i in lo:hi
-        J=r[i]+f
-        rB[i]=B[i]-tangherlini_fields(J,p.M0,D).B
-        rdB[i]=dB[i]-tangherlini_Bprime(J,p.M0,D)
-    end
+    dB=c.dB
     # Integrate δa = a - a_T, the deviation from the Tangherlini a, so that the
     # vacuum slice is reproduced to round-off: δa' = F(a_T + δa, ...) - a_T'.
-    aT(J)=tangherlini_fields(J,p.M0,D).a
-    G(J,da,Bx,dBx,Px,Qx)=a_rhs(J,aT(J)+da,Bx,dBx,Px,Qx,ns)-tangherlini_aprime(J,p.M0,D)
-    da=u[i0,IA]-aT(r[i0]+f)
+    da=u[i0,IA]-c.a[i0]
     @inbounds for j in i0:i1-1
         J0=r[j]+f
         Jm=J0+h/2
-        Bm=tangherlini_fields(Jm,p.M0,D).B+midpoint(rB,j,n)
-        dBm=tangherlini_Bprime(Jm,p.M0,D)+midpoint(rdB,j,n)
+        Bm=c.B_mid[j]+midpoint(c.rB,j,n)
+        dBm=c.Bp_mid[j]+midpoint(c.rdB,j,n)
         Pm=midpoint(P,j,n); Qm=midpoint(Q,j,n)
-        k1=G(J0,da,B[j],dB[j],P[j],Q[j])
-        k2=G(Jm,da+h*k1/2,Bm,dBm,Pm,Qm)
-        k3=G(Jm,da+h*k2/2,Bm,dBm,Pm,Qm)
-        k4=G(J0+h,da+h*k3,B[j+1],dB[j+1],P[j+1],Q[j+1])
+        am, apm = c.a_mid[j], c.ap_mid[j]
+        k1=a_rhs(J0,c.a[j]+da,B[j],dB[j],P[j],Q[j],ns)-c.ap[j]
+        k2=a_rhs(Jm,am+(da+h*k1/2),Bm,dBm,Pm,Qm,ns)-apm
+        k3=a_rhs(Jm,am+(da+h*k2/2),Bm,dBm,Pm,Qm,ns)-apm
+        k4=a_rhs(J0+h,c.a_end[j]+(da+h*k3),B[j+1],dB[j+1],P[j+1],Q[j+1],ns)-c.ap_end[j]
         # `2k2` means 2*k2 (k is not an exponent letter, unlike `2f2`).
         da+=h*(k1+2k2+2k3+k4)/6
-        a=aT(r[j+1]+f)+da
+        a=c.a[j+1]+da
         (isfinite(a) && a > 0) || error("Hamiltonian projection failed at J=$(J0+h)")
         u[j+1,IA]=a
     end

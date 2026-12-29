@@ -5,6 +5,7 @@
 module Geometry
 using ..Types: Config, IA, IB, IPHI, IPI
 export KAPPA, kappa, nsph, tangherlini_fields, tangherlini_Bprime, tangherlini_aprime,
+       tangherlini_background,
        local_tangherlini_Krr, schwarzschild_fields, schwarzschild_Bprime,
        fdot_horizon, lapse_shift, mmief_outgoing_delay
 
@@ -64,6 +65,22 @@ Analytic radial derivative of the Tangherlini a = √(1+h): ∂_J a = -(n-1)h/(2
     n = D - 2
     h = (2M/r)^(n-1)
     return -(n-1)*h/(2r*sqrt(1+h))
+end
+
+"""
+    tangherlini_background(J, M, D) -> (a, ap, B, Bp)
+
+The Tangherlini a, ∂_J a, B, ∂_J B at one radius, sharing h and √(1+h). Each
+value has the same bits as `tangherlini_fields`, `tangherlini_aprime` and
+`tangherlini_Bprime`: keep the order of operations the same in all four.
+"""
+@inline function tangherlini_background(J::Real, M::Real, D::Int)
+    J, M = promote(float(J), M)
+    n = D - 2
+    h = (2M/J)^(n-1)
+    s = sqrt(1 + h)
+    return (a=s, ap=-(n-1)*h/(2J*s), B=h/(J*s),
+            Bp=h/(J^2*s)*(-n + (n-1)*h/(2*(1+h))))
 end
 
 """
